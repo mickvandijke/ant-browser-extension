@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autonomi</title>
+    <link rel="icon" href="icons/icon-32.png" />
+    <link rel="stylesheet" href="ui.css" />
+    <script type="module" src="viewer.js"></script>
+  </head>
+  <body class="viewer">
+    <header class="masthead">
+      <a class="wordmark" href="viewer.html" title="Open an Autonomi link">
+        <img src="icons/autonomi-logo.svg" alt="Autonomi" width="135" height="22" />
+      </a>
+      <form id="open-form" class="open-form" autocomplete="off">
+        <input
+          id="link-input"
+          type="text"
+          spellcheck="false"
+          placeholder="ant://… address or manifest link"
+          aria-label="Autonomi link"
+        />
+        <button type="submit">Open</button>
+      </form>
+    </header>
+
+    <main>
+      <section id="error" class="error" hidden>
+        <h2>Could not open this link</h2>
+        <p id="error-message"></p>
+      </section>
+
+      <section id="entries" class="entries card" hidden>
+        <h1 id="manifest-name">Files</h1>
+        <ul id="entry-list"></ul>
+      </section>
+
+      <section id="welcome" class="welcome" hidden>
+        <h1>Open files from the Autonomi Network</h1>
+        <p>
+          This extension reads files straight from Autonomi storage nodes over WebRTC, without a gateway,
+          bridge, or local daemon. Files are verified as they arrive.
+        </p>
+        <ul class="card">
+          <li>Paste an <code>ant://</code> link, a 64-character address, or an <code>ant://manifest/…</code> link above.</li>
+          <li>In the address bar, type <kbd>ant</kbd>, a space, then the address.</li>
+          <li>Typing <code>ant://…</code> into the address bar opens the file itself, as with any other link.</li>
+          <li>Web pages can use <code>ant://</code> in <code>&lt;img&gt;</code>, <code>&lt;video&gt;</code>, <code>&lt;audio&gt;</code>, and links.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

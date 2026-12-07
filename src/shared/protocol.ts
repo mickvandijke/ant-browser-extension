@@ -1,0 +1,126 @@
+import type { AntSource } from "./link.js";
+
+/**
+ * Messages between extension contexts. The extension opts into structured-clone
+ * message serialization (Chrome 148+), so byte arrays cross contexts as copies
+ * rather than as JSON.
+ *
+ * Every message is an envelope naming its target, because `runtime.sendMessage`
+ * reaches every extension page. The offscreen document hosts the network
+ * client; everything else asks the background service worker, which relays.
+ */
+export type MessageTarget = "background" | "offscreen";
+
+export interface Envelope<Request> {
+  readonly target: MessageTarget;
+  readonly request: Request;
+}
+
+export type Reply<Value> =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly error: SerializedError };
+
+export interface SerializedError {
+  readonly message: string;
+  readonly code?: string;
+}
+
+/** Metadata of one opened file. */
+export interface FileInfo {
+  readonly name: string;
+  readonly size: number;
+  /**
+   * The detected type, or with `detectType: false` the declared or name-based
+   * type, which is `application/octet-stream` when neither says anything.
+   */
+  readonly contentType: string;
+}
+
+
+export interface ManifestEntryInfo {
+  /** Path inside the manifest, or the entry's address when it has none. */
+  readonly name: string;
+  readonly size?: number;
+}
+
+/** What a link points at, decided without network access. */
+export type LinkDescription =
+  | { readonly kind: "file" }
+  | { readonly kind: "datamap" }
+  | {
+      readonly kind: "manifest";
+      readonly name?: string;
+      readonly entries: readonly ManifestEntryInfo[];
+    };
+
+export type ConnectionState = "idle" | "connecting" | "connected" | "failed";
+
+export interface HostStatus {
+  readonly state: ConnectionState;
+  /** `mainnet`, or `custom` when a bootstrap address is configured. */
+  readonly network: string;
+  /** Last progress or failure message, for display. */
+  readonly message?: string;
+  readonly peerId?: string;
+  readonly openFiles: number;
+}
+
+/**
+ * Network settings the host needs. Offscreen documents only get `chrome.runtime`,
+ * so the background reads settings from storage and pushes them.
+ */
+export interface HostConfig {
+  /** Trusted WebRTC Direct multiaddress of a custom network; empty means mainnet. */
+  readonly bootstrapMultiaddr: string;
+  /** Connect now, reconnect after failures, and never disconnect while idle. */
+  readonly stayConnected: boolean;
+}
+
+/** Requests the offscreen network host answers. */
+export type HostRequest =
+  | { readonly type: "status" }
+  | { readonly type: "connect" }
+  | { readonly type: "configure"; readonly config: HostConfig }
+  | { readonly type: "describe"; readonly link: string }
+  | {
+      readonly type: "open";
+      readonly source: AntSource;
+      /**
+       * Default true: wait for the file's first bytes when its name and
+       * metadata do not say its type, and read media ahead for a player.
+       * Callers that read the whole file pass false and detect the type themselves.
+       */
+      readonly detectType?: boolean;
+    }
+  | {
+      readonly type: "read";
+      readonly source: AntSource;
+      readonly start: number;
+      readonly length: number;
+      /** Queue behind reads of smaller files, as page resources and downloads do. */
+      readonly background?: boolean;
+    };
+
+export type TabDisposition = "current" | "foreground" | "background";
+
+/** Requests only the background service worker answers. */
+export type BackgroundOnlyRequest = {
+  readonly type: "open-link";
+  readonly source: AntSource;
+  readonly disposition: TabDisposition;
+};
+
+export type BackgroundRequest = HostRequest | BackgroundOnlyRequest;
+
+/** The value each request resolves to. */
+export interface ResponseMap {
+  status: HostStatus;
+  connect: HostStatus;
+  configure: HostStatus;
+  describe: LinkDescription;
+  open: FileInfo;
+  read: Uint8Array;
+  "open-link": null;
+}
+
+export type ResponseOf<Request extends { type: keyof ResponseMap }> = ResponseMap[Request["type"]];

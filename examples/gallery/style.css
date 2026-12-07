@@ -1,0 +1,217 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f6;
+  --card: #ffffff;
+  --text: #17201f;
+  --muted: #5b6766;
+  --accent: #0f766e;
+  --line: #dde3e2;
+  --placeholder: #e7eceb;
+  --shine: #f5f8f7;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1514;
+    --card: #182120;
+    --text: #e6eeec;
+    --muted: #93a3a0;
+    --accent: #5eead4;
+    --line: #2a3533;
+    --placeholder: #222c2b;
+    --shine: #2c3836;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 48px 24px;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+header {
+  max-width: 680px;
+  margin-bottom: 32px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.1;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lede {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.notice {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+/* The extension marks the elements it handles; without it, nothing is marked. */
+body:has([data-ant-state]) .no-extension {
+  display: none;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.column {
+  display: grid;
+  gap: 20px;
+}
+
+.card {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.meta,
+figcaption span {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 640px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+figcaption {
+  display: grid;
+  margin-top: 12px;
+}
+
+audio,
+video,
+iframe {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+
+video {
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+iframe {
+  height: 180px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.links {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links li {
+  display: grid;
+}
+
+.links a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.links span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Placeholders, driven only by data-ant-state. */
+img[data-ant-state="loading"],
+iframe[data-ant-state="loading"],
+video[data-ant-state="loading"] {
+  background: linear-gradient(100deg, var(--placeholder) 40%, var(--shine) 50%, var(--placeholder) 60%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+img[data-ant-state="loading"] {
+  aspect-ratio: 782 / 1600;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+
+.card:has([data-ant-state="loading"]) h2::after,
+.photo:has(img[data-ant-state="loading"]) strong::after {
+  content: " · fetching from the network…";
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.card:has([data-ant-state="error"]) h2::after,
+.photo:has(img[data-ant-state="error"]) strong::after {
+  content: " · could not load";
+  color: #c2410c;
+  font-weight: 400;
+}
+
+footer {
+  margin-top: 32px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

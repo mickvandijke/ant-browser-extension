@@ -1,0 +1,57 @@
+/** Scheme prefix every Autonomi link starts with. */
+export const ANT_LINK_PREFIX = "ant://";
+
+/** Extension path under which the service worker serves Autonomi files with byte ranges. */
+export const STREAM_PATH_PREFIX = "/ant/";
+
+export const VIEWER_PAGE = "viewer.html";
+export const OFFSCREEN_PAGE = "offscreen.html";
+export const WASM_PATH = "wasm/ant_core_bg.wasm";
+
+/** Upper bound for an accepted link; manifest links embed DataMaps and can be long. */
+export const MAX_LINK_LENGTH = 64 * 1024;
+
+/** A public DataMap address is 32 bytes written as hex. */
+export const ADDRESS_HEX_LENGTH = 64;
+
+const MEBIBYTE = 1024 * 1024;
+const KIBIBYTE = 1024;
+
+/** Largest range one reader call may request; mirrors `SDK_LIMITS.maxRangeBytes`. */
+export const MAX_READ_BYTES = 4 * MEBIBYTE;
+
+/** Block size the service worker streams responses in; mirrors the SDK's media bridge. */
+export const STREAM_BLOCK_BYTES = MEBIBYTE;
+
+/** Leading bytes read when a file is opened, used to detect its type. */
+export const SNIFF_BYTES = 4 * KIBIBYTE;
+
+/** Head and tail read ahead for media, so a player's first two requests are cached. */
+export const MEDIA_PRIME_HEAD_BYTES = MEBIBYTE;
+export const MEDIA_PRIME_TAIL_BYTES = 64 * KIBIBYTE;
+
+/** How long one block may take; longer than the core's retries of a missing record. */
+export const BLOCK_TIMEOUT_MS = 120_000;
+
+/** Readers unused for this long are closed. */
+export const READER_IDLE_MS = 90_000;
+export const MAX_OPEN_READERS = 12;
+export const READER_SWEEP_INTERVAL_MS = 15_000;
+
+/** The network client is closed after this long without open readers or requests, unless it stays connected. */
+export const CLIENT_IDLE_MS = 10 * 60_000;
+/** A client that stays connected and lost its connection, or failed to connect, tries again this often. */
+export const RECONNECT_INTERVAL_MS = 60_000;
+
+/** Parallel range reads used when a page resource is fetched whole. */
+export const EMBED_READ_CONCURRENCY = 3;
+
+
+/**
+ * Page-resource reads run in the background, smallest file first. At most this
+ * many run at once, and while smaller files are waiting a file larger than
+ * `LARGE_FILE_BYTES` gets one read at a time, so a large video does not hold
+ * up the images around it.
+ */
+export const MAX_BACKGROUND_READS = 6;
+export const LARGE_FILE_BYTES = 8 * MEBIBYTE;

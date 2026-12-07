@@ -1,0 +1,358 @@
+import {
+  AutonomiClient,
+  manifestFileName,
+  parseManifestLink,
+  type ManifestEntry,
+  type PrivateFileReference,
+  type PublicFileReader,
+} from "@withautonomi/ant-browser-sdk";
+import {
+  CLIENT_IDLE_MS,
+  LARGE_FILE_BYTES,
+  MAX_BACKGROUND_READS,
+  MAX_OPEN_READERS,
+  MAX_READ_BYTES,
+  MEDIA_PRIME_HEAD_BYTES,
+  MEDIA_PRIME_TAIL_BYTES,
+  READER_IDLE_MS,
+  RECONNECT_INTERVAL_MS,
+  READER_SWEEP_INTERVAL_MS,
+  SNIFF_BYTES,
+  WASM_PATH,
+} from "../shared/constants.js";
+import { previewKind, resolveContentType } from "../shared/content-type.js";
+import { rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
+import type { ConnectionState, FileInfo, HostConfig, HostStatus, LinkDescription } from "../shared/protocol.js";
+import { ReadScheduler } from "./scheduler.js";
+
+/** What the client reads for a source. */
+type ReadTarget = string | PrivateFileReference | ManifestEntry;
+
+const UNKNOWN_TYPE = "application/octet-stream";
+const NO_BYTES = new Uint8Array(0);
+
+interface OpenFile {
+  readonly reader: PublicFileReader;
+  /** Final once the type is detected; until then the declared or name-based type. */
+  info: FileInfo;
+  /** Resolves to the detected info; started by the first caller that needs it. */
+  typed: Promise<FileInfo> | undefined;
+  primed: boolean;
+}
+
+interface ReaderSlot {
+  readonly opening: Promise<OpenFile>;
+  lastUsed: number;
+  activeReads: number;
+}
+
+const MAX_CACHED_LINKS = 64;
+
+/**
+ * Owns the extension's single Autonomi network client and its open readers.
+ *
+ * Every tab, page resource, and stream shares this client, so connections and
+ * verified records are reused. The client connects on first use and closes
+ * after a period without work.
+ */
+export class AntHost {
+  #clientPromise: Promise<AutonomiClient> | undefined;
+  #connected: AutonomiClient | undefined;
+  #config: HostConfig = { bootstrapMultiaddr: "", stayConnected: false };
+  #lastConnectAttempt = 0;
+  #state: ConnectionState = "idle";
+  #network = "mainnet";
+  #message?: string;
+  #readers = new Map<string, ReaderSlot>();
+  #links = new Map<string, ReturnType<typeof parseManifestLink>>();
+  #lastActivity = Date.now();
+  readonly #wasmUrl = chrome.runtime.getURL(WASM_PATH);
+  readonly #scheduler = new ReadScheduler(MAX_BACKGROUND_READS, LARGE_FILE_BYTES);
+
+  constructor() {
+    setInterval(() => this.#sweep(), READER_SWEEP_INTERVAL_MS);
+  }
+
+  status(): HostStatus {
+    const peerId = this.#connected?.connection.bootstrap.peerId;
+    return {
+      state: this.#state,
+      network: this.#network,
+      openFiles: this.#readers.size,
+      ...(this.#message ? { message: this.#message } : {}),
+      ...(peerId ? { peerId } : {}),
+    };
+  }
+
+  async connect(): Promise<HostStatus> {
+    await this.#client();
+    return this.status();
+  }
+
+  /**
+   * Apply network settings. A changed network drops the client so the next
+   * request reconnects; a client that should stay connected connects now.
+   */
+  configure(config: HostConfig): HostStatus {
+    const changed = config.bootstrapMultiaddr !== this.#config.bootstrapMultiaddr;
+    this.#config = config;
+    this.#network = config.bootstrapMultiaddr ? "custom" : "mainnet";
+    if (changed && (this.#clientPromise || this.#connected)) {
+      this.#closeClient("Network settings changed; reconnects on next use");
+    }
+    this.#connectAhead();
+    return this.status();
+  }
+
+  /** Connect before anything asks, when the client should stay connected. */
+  #connectAhead(): void {
+    if (!this.#config.stayConnected || this.#clientPromise) return;
+    this.#client().catch(() => undefined);
+  }
+
+  /** Describe a link without touching the network. */
+  async describe(link: string): Promise<LinkDescription> {
+    if (rawDataMapBytes(link)) return { kind: "datamap" };
+    const parsed = await this.#parseLink(link);
+    if (parsed.kind === "file") return { kind: "file" };
+    const { manifest } = parsed;
+    return {
+      kind: "manifest",
+      ...(manifest.name ? { name: manifest.name } : {}),
+      entries: manifest.entries.map((entry) => ({
+        name: entry.name,
+        ...((entry.knownSize ?? entry.size) !== undefined ? { size: entry.knownSize ?? entry.size } : {}),
+      })),
+    };
+  }
+
+  /**
+   * Open a file. With `detectType`, wait for its type when the name and
+   * metadata do not give it (one record, which the first read needs anyway),
+   * and read media ahead for a player.
+   */
+  async open(source: AntSource, { detectType }: { detectType: boolean }): Promise<FileInfo> {
+    const file = await this.#open(source);
+    if (!detectType) return file.info;
+    const info = await this.#detectType(file);
+    if (!file.primed && isMedia(info.contentType)) {
+      file.primed = true;
+      primePlayback(file.reader);
+    }
+    return info;
+  }
+
+  async read(
+    source: AntSource,
+    start: number,
+    length: number,
+    { background }: { background: boolean },
+  ): Promise<Uint8Array> {
+    if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(length) || length < 0 || length > MAX_READ_BYTES) {
+      throw new RangeError(`Invalid read range ${start}+${length}`);
+    }
+    const key = sourceKey(source);
+    const file = await this.#open(source);
+    const slot = this.#readers.get(key);
+    if (slot) slot.activeReads += 1;
+    try {
+      const read = () => file.reader.read(start, length);
+      return background ? await this.#scheduler.run(file.reader.size, read) : await read();
+    } finally {
+      if (slot) {
+        slot.activeReads -= 1;
+        slot.lastUsed = Date.now();
+      }
+      this.#lastActivity = Date.now();
+    }
+  }
+
+  #detectType(file: OpenFile): Promise<FileInfo> {
+    if (!file.typed) {
+      const typed = file.reader
+        .read(0, Math.min(SNIFF_BYTES, file.reader.size))
+        .then((head) => (file.info = withDetectedType(file.info, head)));
+      typed.catch(() => {
+        if (file.typed === typed) file.typed = undefined;
+      });
+      file.typed = typed;
+    }
+    return file.typed;
+  }
+
+
+  #open(source: AntSource): Promise<OpenFile> {
+    this.#lastActivity = Date.now();
+    const key = sourceKey(source);
+    const existing = this.#readers.get(key);
+    if (existing) {
+      existing.lastUsed = Date.now();
+      return existing.opening;
+    }
+    const slot: ReaderSlot = { opening: this.#openFile(source), lastUsed: Date.now(), activeReads: 0 };
+    this.#readers.set(key, slot);
+    slot.opening.catch(() => {
+      if (this.#readers.get(key) === slot) this.#readers.delete(key);
+    });
+    this.#evictOverflow();
+    return slot.opening;
+  }
+
+  async #openFile(source: AntSource): Promise<OpenFile> {
+    const target = await this.#target(source);
+    const client = await this.#client();
+    let reader: PublicFileReader;
+    try {
+      reader = await client.openFile(target);
+    } catch (error) {
+      this.#noteFailure(error);
+      throw error;
+    }
+    const info: FileInfo = {
+      name: reader.name,
+      size: reader.size,
+      contentType: resolveContentType(reader.contentType, reader.name, NO_BYTES),
+    };
+    return {
+      reader,
+      info,
+      // A declared or name-based type needs no bytes.
+      typed: info.contentType === UNKNOWN_TYPE ? undefined : Promise.resolve(info),
+      primed: false,
+    };
+  }
+
+  async #target(source: AntSource): Promise<ReadTarget> {
+    const dataMap = rawDataMapBytes(source.link);
+    if (dataMap) return source.entry ? { dataMap, name: source.entry } : { dataMap };
+    const parsed = await this.#parseLink(source.link);
+    if (parsed.kind === "file") return parsed.address;
+    const entries = parsed.manifest.entries;
+    if (entries.length === 0) throw new Error("The manifest lists no files");
+    if (source.entry === undefined) return entries[0]!;
+    const wanted = source.entry;
+    const entry =
+      entries.find((candidate) => candidate.path === wanted || candidate.name === wanted) ??
+      entries.find((candidate) => manifestFileName(candidate) === wanted);
+    if (!entry) throw new Error(`The manifest has no file named ${wanted}`);
+    return entry;
+  }
+
+  #parseLink(link: string): ReturnType<typeof parseManifestLink> {
+    let parsed = this.#links.get(link);
+    if (!parsed) {
+      parsed = parseManifestLink(link, { wasm: this.#wasmUrl });
+      parsed.catch(() => this.#links.delete(link));
+      this.#links.set(link, parsed);
+      if (this.#links.size > MAX_CACHED_LINKS) {
+        const oldest = this.#links.keys().next().value;
+        if (oldest !== undefined) this.#links.delete(oldest);
+      }
+    }
+    return parsed;
+  }
+
+  #client(): Promise<AutonomiClient> {
+    this.#lastActivity = Date.now();
+    if (this.#clientPromise) return this.#clientPromise;
+    this.#lastConnectAttempt = Date.now();
+    const connecting = this.#connect();
+    this.#clientPromise = connecting;
+    connecting.catch(() => {
+      if (this.#clientPromise === connecting) this.#clientPromise = undefined;
+    });
+    return connecting;
+  }
+
+  async #connect(): Promise<AutonomiClient> {
+    const { bootstrapMultiaddr } = this.#config;
+    this.#network = bootstrapMultiaddr ? "custom" : "mainnet";
+    this.#state = "connecting";
+    this.#message = `Connecting to ${this.#network}`;
+    const onProgress = ({ message }: { message: string }) => {
+      if (this.#state === "connecting") this.#message = message;
+    };
+    try {
+      const client = bootstrapMultiaddr
+        ? await AutonomiClient.connect(bootstrapMultiaddr, { wasm: this.#wasmUrl, onProgress })
+        : await AutonomiClient.connect({ wasm: this.#wasmUrl, onProgress });
+      this.#connected = client;
+      this.#state = "connected";
+      this.#message = `Connected to ${this.#network}`;
+      return client;
+    } catch (error) {
+      this.#state = "failed";
+      this.#message = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
+  }
+
+  #noteFailure(error: unknown): void {
+    // A closed client cannot recover; the next request reconnects.
+    if ((error as { code?: unknown })?.code === "CLIENT_CLOSED") this.#closeClient("The network client closed");
+  }
+
+  #closeClient(message: string): void {
+    for (const slot of this.#readers.values()) closeSlot(slot);
+    this.#readers.clear();
+    this.#connected?.close();
+    this.#connected = undefined;
+    this.#clientPromise = undefined;
+    this.#state = "idle";
+    this.#message = message;
+  }
+
+  #sweep(): void {
+    const now = Date.now();
+    for (const [key, slot] of this.#readers) {
+      if (slot.activeReads === 0 && now - slot.lastUsed > READER_IDLE_MS) {
+        this.#readers.delete(key);
+        closeSlot(slot);
+      }
+    }
+    if (this.#config.stayConnected) {
+      if (!this.#clientPromise && now - this.#lastConnectAttempt > RECONNECT_INTERVAL_MS) this.#connectAhead();
+    } else if (this.#connected && this.#readers.size === 0 && now - this.#lastActivity > CLIENT_IDLE_MS) {
+      this.#closeClient("Disconnected while idle; reconnects on next use");
+    }
+  }
+
+  #evictOverflow(): void {
+    while (this.#readers.size > MAX_OPEN_READERS) {
+      let oldest: [string, ReaderSlot] | undefined;
+      for (const entry of this.#readers) {
+        if (entry[1].activeReads === 0 && (!oldest || entry[1].lastUsed < oldest[1].lastUsed)) oldest = entry;
+      }
+      if (!oldest) return;
+      this.#readers.delete(oldest[0]);
+      closeSlot(oldest[1]);
+    }
+  }
+}
+
+function closeSlot(slot: ReaderSlot): void {
+  slot.opening.then((file) => file.reader.close(), () => undefined);
+}
+
+/** Keep a type the metadata or name gave; otherwise detect it from the first bytes. */
+function withDetectedType(info: FileInfo, head: Uint8Array): FileInfo {
+  if (info.contentType !== UNKNOWN_TYPE) return info;
+  return { ...info, contentType: resolveContentType(UNKNOWN_TYPE, info.name, head) };
+}
+
+function isMedia(contentType: string): boolean {
+  const kind = previewKind(contentType);
+  return kind === "video" || kind === "audio";
+}
+
+/**
+ * A player reads the header, then seeks to the index MP4 keeps at the end,
+ * then plays. Reading both now puts them in the reader's cache before the
+ * player asks, as the SDK's own media sources do.
+ */
+function primePlayback(reader: PublicFileReader): void {
+  const ignore = () => undefined;
+  reader.read(0, Math.min(MEDIA_PRIME_HEAD_BYTES, reader.size)).catch(ignore);
+  const tail = Math.min(MEDIA_PRIME_TAIL_BYTES, reader.size);
+  reader.read(reader.size - tail, tail).catch(ignore);
+}

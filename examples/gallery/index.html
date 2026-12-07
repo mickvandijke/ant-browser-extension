@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lucky's page · served from Autonomi</title>
+  <!-- Even the tab icon comes from the network. -->
+  <link rel="icon" href="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LXBob3Rvp2VudHJpZXORgqRwYXRoqWx1Y2t5LmpwZ6Zzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxGH5Rsgvi6dsrbcUq4ZuKCGb880LRXB9gXMchOXnVKfVy_KGfrD-dFm3RFW4jAhoEte7hCeG_asMlLKTT6sAWyAAC05u75xssKiGuOWwAZzQWuG10UwsIoT-vkNzZlxN_3g_7eedH8OHih1I2T_tB4Qrkn6w9jJNEs5y81ThQfUUQgUrMAALTmtsaZgqUrC5Bb202Zra04iI7h61BzgW46DIzN54bIhfLNiBVaTpalPtGXEjxDA5LFu3ZD0AL3nsMFiacRkaEV8QAAtOc">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <p class="eyebrow">An ordinary web page, with no scripts of its own</p>
+    <h1>Lucky's page</h1>
+    <p class="lede">
+      Every photo, sound, video and document below is an <code>ant://</code> link. The
+      browser fetches them directly from Autonomi storage nodes and verifies them, with no
+      gateway or server in between.
+    </p>
+    <p class="notice no-extension">
+      Nothing loading? Install the Autonomi <code>ant://</code> extension, then reload this page.
+    </p>
+  </header>
+
+  <main>
+    <figure class="card photo">
+      <img
+        src="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LXBob3Rvp2VudHJpZXORgqRwYXRoqWx1Y2t5LmpwZ6Zzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxGH5Rsgvi6dsrbcUq4ZuKCGb880LRXB9gXMchOXnVKfVy_KGfrD-dFm3RFW4jAhoEte7hCeG_asMlLKTT6sAWyAAC05u75xssKiGuOWwAZzQWuG10UwsIoT-vkNzZlxN_3g_7eedH8OHih1I2T_tB4Qrkn6w9jJNEs5y81ThQfUUQgUrMAALTmtsaZgqUrC5Bb202Zra04iI7h61BzgW46DIzN54bIhfLNiBVaTpalPtGXEjxDA5LFu3ZD0AL3nsMFiacRkaEV8QAAtOc"
+        width="782" height="1600"
+        alt="Lucky the dog">
+      <figcaption>
+        <strong>Lucky</strong>
+        <span>lucky.jpg · 139 KB · <code>&lt;img src="ant://manifest/…"&gt;</code></span>
+      </figcaption>
+    </figure>
+
+    <div class="column">
+      <section class="card">
+        <h2>Listen</h2>
+        <audio controls src="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LWF1ZGlvp2VudHJpZXORgqRwYXRor1RocmVlIHRvbmVzLm1wM6Zzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMwfPNBHDQUV93w7H7GvNSx2VEePWFVfRODflgYUoXOzYK6Wn3VskXmF6v6TOkh2TUXI_F05bTMLw2z-4b7xXa4hAAGiA65QnQBKcjg8Z7fNLzuAqr1xKyspMYvU26Tx50kVE79LEv6sG8c3BfWcKWPu6gLAErvaH2DzjwwWvBeSWlNal_kAAaIDLyBJXMocdjvz9-MEmcbFdGNkIU8jTiu0KXJRErZOkev43R5-BHhRWaFudJwK-UZtfnWQCbh1c0lmKCrTWg558QABogU"></audio>
+        <p class="meta">Three tones.mp3 · 321 KB · twenty seconds of synthesised sound</p>
+      </section>
+
+      <section class="card">
+        <h2>Read</h2>
+        <!-- The extension sandboxes ant:// frames, so a file can never act as this page. -->
+        <iframe
+          title="Welcome.md"
+          src="ant://manifest/wUFOVAGCpG5hbWWodHJ5LXRleHSnZW50cmllc5GCpHBhdGiqV2VsY29tZS5tZKZzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxzGcXJLIH5wmHxUVbEHGGfoBm70gZM_I_kiCWOrDY213TilZ6Yd732HkMo18mJQcVDla-0JwdcxyMo4wdKfAuIAAAAv40ANi0rUPyR8wR0-b2GvLtFOU3zhfjE_q-E4cz1StlYakUzZW4-yz8__YSvy1RHfYQ1GKC2rGzjoWzdE2dd5UkAAAC_Q5cH5LMhjCsMBxymWtYFGnNXu1XvZNKVPaqR_52LLJFrhww84jGsp2BjJhCHWLzsI5yiPURs7_f96sEK0JH8swAAAMA"></iframe>
+        <p class="meta">Welcome.md · 574 bytes · in a sandboxed <code>&lt;iframe&gt;</code></p>
+      </section>
+
+      <section class="card">
+        <h2>Open or download</h2>
+        <p class="meta">Links open the file itself, as any other link would: it streams, and files the browser cannot show download.</p>
+        <ul class="links">
+          <li>
+            <a href="ant://manifest/wUFOVAGCpG5hbWWudHJ5LXdoaXRlcGFwZXKnZW50cmllc5GCpHBhdGi2U2VsZkVuY3J5cHRpbmdEYXRhLnBkZqZzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxwW8bSxS-m2C10nvH0_3tOKiN6B2bK0dV5lXMak6KZIVoREuEJWf9LJ3MOuxxZVe5PAqypF1ZIScQzK7c7lAEkAADu_zryR_nTYYymxIaCwjQ0Bk3l4jZAoe00fNnHoVj3ZwAepLERdSwJSLAD-PLIpH5QY0sFjdpKBsHakM_Wd984ATQAAO7_dMUBUwkzS7E38MSCWq16M8oxcpeJAPwGAjhI7kb9lIbfRU1Vtk2G6bsnNK72jY2RaCxGaUVt5XweLiMb0cKdEgAA7wA">Self-encryption whitepaper</a>
+            <span>PDF · 184 KB</span>
+          </li>
+          <li>
+            <a href="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LXZpZGVvp2VudHJpZXORgqRwYXRo2SlEYXRhIFRoYXQgRW5jcnlwdHMgSXRzZWxmICh3aXRoIExFR08pLm1wNKZzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxQO4CTE-nal9S631vtRx6p0BkyzqNjkVyTKvTRTiKnwEijMpyWj_RnnYj2-UC1TAauZwJnCSA2MUvSMQh7QsOnPoZAA_8ADdCDmp0h_xJ5-2hpi5x9PonlJndxslK3Y5HKPvrodazv4xnc5505pHvUH1IKdFcoNj0uA9Z5LXq-5C3NVfQ1_1AD_wAAk-LtGDVXB9dimhP3tJVGuENfyK2tLP8tSLZQN41C7TJJ-9ysGanDdZHGhrtR6VT5fWYUZ3RIcR6qflmnwoqeoAP_AAGyfGx0CSMDtZ9rh26Xi0OgyJoH1OROHscopft5mDC1RqY7sHFJYKjvSbsBkGhRwhd38Gm94mafSyWfjM-dGXiwA_8ABhh09RFEMCK3X57POah-H5kqXdST-eSF4Niou9290JbfVDqEm9tHEXtDxw3kVAJ28ALRyjmTfLr33MOfoAVoSTAD_wAPlMsWUsMJDgERv0U6vA7lF4WXVqcU-E1LMpX9G6W_8_SLD53j6Kyl2Lw8x7X4QcnHSL2GHOKZTLAfgNM4WTMuQAP_AAiey2RlpjRgA-yzqk1scPWygnvoifiKFH3Uwtc_cAmRAdgKDakPs8vabMW4wTFRgzM7CmzpcAec8xSbRHCY-rKAA_8AD8QvRjKzuLDFE_L-gD_S5vvcFLNqbg2lkCfI3qhwdqrHStgKuw07sACokZ75bBV9wqXx8bVWaW70YjLt97OkFrAD_wAIt_bVcqwKDuHMiGtIuyFeZ0FOTI5ZKj9PwhC0HdKq20bxOGkTq8Ael1rRBcrY_PyEH5_8IOxUtCzLs_3Ka9erAAP_AAial_fsE9wMZ-6BJyLEs3XxfkCQDazKB3uTttVxMX7kbP4Q_FAf2WwLNH3MmQgg5VGDmicD8JPr2XDNe8B-hTHgA_8AAZ3o9em9qX6TpeAHGkpN5DLgVWrFV4ui9u5XvkoFNPAH-Vfft34mTtbtmflzmuKtFUjTNR0-oXtEiKqj6ZCn-iAD_wAJSh9eUBDn94TnI1eNVxPkZYzGmd1IBsyppnpCr1W-29jaqcTa0iF99k5yg1aQ2wk3XakYjv9-hRA7Hhdd46EJ0AP_AA1ckhr-2p8_TAk8gcW3IqNCCBjv3RSDfCFvPOXbR-es79_QCVfrfTUNJNl1Y-BHRj2Jae5-jDDpJfCDxHWZpRBgA_8ADIA_WGosyEeB6jSPvlWtK55ekvKwiMry2QFOl36iQLraPa75zPc2_VA4yqWVsRHNx7DFEaLSP-rDxkkD3SaBrLAAaRoQ">Data That Encrypts Itself (with LEGO)</a>
+            <span>MP4 · 55 MB, streams with seeking</span>
+          </li>
+          <li>
+            <a href="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LWxhcmdlp2VudHJpZXORgqRwYXRouTY0IE1CIG9mIHJhbmRvbSBieXRlcy5iaW6mc291cmNlgahFbWJlZGRlZIGoZGF0YV9tYXCBpmNodW5rc8UEhEf1fdyNw2SP2zTkezxSm9j1JOIapTzcgOxzKgIA6iu2Tz3kt5XxFy6YZjKfwAC0DyHewHvh0I5ME_G8N7GrB2MAP_AALVINY8cVaBppKFjTbJ05fnlcmZcw0trlnMGZHMUud5lWJKYDf6eICFkuaAvrSX7BcwZk44tB2jjF6zJ9wAhlSwA_8AB-cvKyRke-ouBZ1eLV9i_9Pz5kjocAoDSeOvpo83xaoOXqENcrsNbyovNtt7EzzI0UsJYN6J2BRHeoq1nl0yQqAD_wAFhg6bfiLnlJfXndvG9nAu3KCnuNa-8TCdLLhbUYiLdb6zkIh0CkQEiWgTdqruEMYBDUcRxjB-EulQFp4iYx59kAP_AAcmHn2kMf8xtGhwA4ei5gXgT3UOWWfd2A8skXw_ybAwCrx-uyoHbO5XIcyRuS12WpD7hoJyIXCzasYKJU_quBDwA_8ACw1zrWu-T1HLG7wESEioWviVqq89ipufzpoquFC4pkMxCxKvF0-YUloqJ5nKXDLHNKFvgum9zwrHA6wZ7Yx5byAD_wAMgsirNkL_UF5JtLiUayu32nSiOxFTxmPbyqc9jXGXRy9c0Uj1xEl2hS2PbobBfwrCAOZHBqWd93XyxqO1SH0b0AP_AAp0Hdqa-cbEuV9CcJaINpQay_L97c-0fWOV96yo5Rm7AOAXAOyrikhmjY8EMDckkGaNXKxqUJVBiRxBnhLwpj6QA_8AA8Z3IGoB7HOpoDHtm-pLwiSlNW1bpi3ah-SzHNRM1N0CVfb_uaqPz-iypi9jUR2hgGEzhD_IEr2bnX6mZIZzk0AD_wADMnIHRj4WuI_3EKxIV-_bxqstpoyRKoaQWNbNTwBowd_WQ9RKNySyHE0mKhjvePVNqObubecLvl04rFo7IktYIAP_AAs10XUiymfcbBddovZIaxNWVAedx20JOXzuPird9LDymwn6HswRVYAjGYxbc-eI43UJLAdmq5kYvyEXeDvyhUHwA_8ACmcrckt4cCiof7fzNhwoe_giuW97Byy5eC1oLEZtERzJ6BtL_W1DAQpF6v0EQNFdvEiRVgokUtfFCjA6MeMLduAD_wAJnjmNMPYS36HvVTGfzjHXu9LKsh0m1VPSYUyCqDa0PUCUTH_9O7FELDG_61nRnHbyejSD913K-LNeDdP1W7usYAP_AAuFwFVeULUQ9XHLlszzN4cdiaOpHU_7RXtM8lVJDGfbvKRjk7l3gh4sEmvo_6sddxiVw_w7QutvvRhSJed3uZ0QA_8AD51632P3hfPJ9nUyLNSUHP9DJQh43zDLxBnJ1IZrSLjaaofKDZ6TjriST5mnzI5DarAhieBqSxF_vn_678SsmcAD_wAMcpOfBvTLrp66jTP3GBlZ1YWu_N1jSraUG38wv6lQGaeZyfefWY9qkStjyHT8qU1JAcCVVJzqis6YcBrSw-UiUAP_AAWbYvXCoZzfnIMYPszBX4y5euD_VjnG6rTVvbv3Xb_0n3I6n8bowoYiu4sEc3OYt4pVRiGDJ-PoriKlewy6KgTgABAAA">64 MB of random bytes</a>
+            <span>BIN · 67 MB</span>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="card wide">
+      <h2>Watch</h2>
+      <video
+        controls
+        preload="metadata"
+        poster="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LXBob3Rvp2VudHJpZXORgqRwYXRoqWx1Y2t5LmpwZ6Zzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxMxGH5Rsgvi6dsrbcUq4ZuKCGb880LRXB9gXMchOXnVKfVy_KGfrD-dFm3RFW4jAhoEte7hCeG_asMlLKTT6sAWyAAC05u75xssKiGuOWwAZzQWuG10UwsIoT-vkNzZlxN_3g_7eedH8OHih1I2T_tB4Qrkn6w9jJNEs5y81ThQfUUQgUrMAALTmtsaZgqUrC5Bb202Zra04iI7h61BzgW46DIzN54bIhfLNiBVaTpalPtGXEjxDA5LFu3ZD0AL3nsMFiacRkaEV8QAAtOc"
+        src="ant://manifest/wUFOVAGCpG5hbWWpdHJ5LXZpZGVvp2VudHJpZXORgqRwYXRo2SlEYXRhIFRoYXQgRW5jcnlwdHMgSXRzZWxmICh3aXRoIExFR08pLm1wNKZzb3VyY2WBqEVtYmVkZGVkgahkYXRhX21hcIGmY2h1bmtzxQO4CTE-nal9S631vtRx6p0BkyzqNjkVyTKvTRTiKnwEijMpyWj_RnnYj2-UC1TAauZwJnCSA2MUvSMQh7QsOnPoZAA_8ADdCDmp0h_xJ5-2hpi5x9PonlJndxslK3Y5HKPvrodazv4xnc5505pHvUH1IKdFcoNj0uA9Z5LXq-5C3NVfQ1_1AD_wAAk-LtGDVXB9dimhP3tJVGuENfyK2tLP8tSLZQN41C7TJJ-9ysGanDdZHGhrtR6VT5fWYUZ3RIcR6qflmnwoqeoAP_AAGyfGx0CSMDtZ9rh26Xi0OgyJoH1OROHscopft5mDC1RqY7sHFJYKjvSbsBkGhRwhd38Gm94mafSyWfjM-dGXiwA_8ABhh09RFEMCK3X57POah-H5kqXdST-eSF4Niou9290JbfVDqEm9tHEXtDxw3kVAJ28ALRyjmTfLr33MOfoAVoSTAD_wAPlMsWUsMJDgERv0U6vA7lF4WXVqcU-E1LMpX9G6W_8_SLD53j6Kyl2Lw8x7X4QcnHSL2GHOKZTLAfgNM4WTMuQAP_AAiey2RlpjRgA-yzqk1scPWygnvoifiKFH3Uwtc_cAmRAdgKDakPs8vabMW4wTFRgzM7CmzpcAec8xSbRHCY-rKAA_8AD8QvRjKzuLDFE_L-gD_S5vvcFLNqbg2lkCfI3qhwdqrHStgKuw07sACokZ75bBV9wqXx8bVWaW70YjLt97OkFrAD_wAIt_bVcqwKDuHMiGtIuyFeZ0FOTI5ZKj9PwhC0HdKq20bxOGkTq8Ael1rRBcrY_PyEH5_8IOxUtCzLs_3Ka9erAAP_AAial_fsE9wMZ-6BJyLEs3XxfkCQDazKB3uTttVxMX7kbP4Q_FAf2WwLNH3MmQgg5VGDmicD8JPr2XDNe8B-hTHgA_8AAZ3o9em9qX6TpeAHGkpN5DLgVWrFV4ui9u5XvkoFNPAH-Vfft34mTtbtmflzmuKtFUjTNR0-oXtEiKqj6ZCn-iAD_wAJSh9eUBDn94TnI1eNVxPkZYzGmd1IBsyppnpCr1W-29jaqcTa0iF99k5yg1aQ2wk3XakYjv9-hRA7Hhdd46EJ0AP_AA1ckhr-2p8_TAk8gcW3IqNCCBjv3RSDfCFvPOXbR-es79_QCVfrfTUNJNl1Y-BHRj2Jae5-jDDpJfCDxHWZpRBgA_8ADIA_WGosyEeB6jSPvlWtK55ekvKwiMry2QFOl36iQLraPa75zPc2_VA4yqWVsRHNx7DFEaLSP-rDxkkD3SaBrLAAaRoQ"></video>
+      <p class="meta">
+        Data That Encrypts Itself (with LEGO).mp4 · 55 MB. An in-page video is fetched whole
+        before it plays; the link above streams it in the browser's own player instead.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      The links are manifest links (<code>ant://manifest/…</code>), which carry each file's
+      DataMap and name, as try.autonomi.com's demo files do. A plain address
+      (<code>ant://&lt;64 hex characters&gt;</code>) works too, and costs one more network
+      lookup per file to fetch its DataMap.
+    </p>
+    <p>
+      The extension marks each element it handles with <code>data-ant-state</code>
+      (<code>loading</code>, <code>loaded</code>, or <code>error</code>); this page styles its
+      placeholders with that attribute alone.
+    </p>
+  </footer>
+</body>
+</html>
