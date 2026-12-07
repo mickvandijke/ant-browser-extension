@@ -36,8 +36,8 @@ async function createAndConfigure(): Promise<void> {
 
 /** Push network settings to the host; it cannot read extension storage itself. */
 export async function configureHost(): Promise<void> {
-  const { bootstrapMultiaddr, stayConnected } = await loadSettings();
-  await sendRequest("offscreen", { type: "configure", config: { bootstrapMultiaddr, stayConnected } });
+  const { bootstrapMultiaddr, stayConnected, disableCache } = await loadSettings();
+  await sendRequest("offscreen", { type: "configure", config: { bootstrapMultiaddr, stayConnected, disableCache } });
 }
 
 export async function hasOffscreenDocument(): Promise<boolean> {

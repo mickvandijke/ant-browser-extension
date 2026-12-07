@@ -33,13 +33,17 @@
     </label>
 
     <details>
-      <summary class="label">Network</summary>
+      <summary class="label">Advanced</summary>
       <label class="field">
         <span>Custom bootstrap multiaddress (empty for mainnet)</span>
         <input id="bootstrap" type="text" spellcheck="false" placeholder="/ip4/…/udp/…/webrtc-direct/certhash/…/p2p/…" />
       </label>
       <p class="hint">Only use an address from a source you trust: it pins the node's certificate and identity.</p>
       <button id="save-network" type="button" class="secondary">Save and reconnect</button>
+      <label class="toggle">
+        <input id="disable-cache" type="checkbox" />
+        <span>Disable cache: close files right after reading them, so loading one again fetches it again</span>
+      </label>
     </details>
       </div>
     </section>

@@ -74,6 +74,8 @@ export interface HostConfig {
   readonly bootstrapMultiaddr: string;
   /** Connect now, reconnect after failures, and never disconnect while idle. */
   readonly stayConnected: boolean;
+  /** Close files shortly after their last read instead of keeping them for reuse. */
+  readonly disableCache: boolean;
 }
 
 /** Requests the offscreen network host answers. */

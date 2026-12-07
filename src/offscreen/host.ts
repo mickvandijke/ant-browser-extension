@@ -18,6 +18,7 @@ import {
   RECONNECT_INTERVAL_MS,
   READER_SWEEP_INTERVAL_MS,
   SNIFF_BYTES,
+  UNCACHED_READER_LINGER_MS,
   WASM_PATH,
 } from "../shared/constants.js";
 import { previewKind, resolveContentType } from "../shared/content-type.js";
@@ -42,8 +43,12 @@ interface OpenFile {
 
 interface ReaderSlot {
   readonly opening: Promise<OpenFile>;
+  /** Set once the file has opened; a file still opening is never closed for being idle. */
+  ready: boolean;
   lastUsed: number;
   activeReads: number;
+  /** With the cache disabled, closes the file once it has been idle briefly. */
+  closeTimer?: ReturnType<typeof setTimeout> | undefined;
 }
 
 const MAX_CACHED_LINKS = 64;
@@ -58,7 +63,7 @@ const MAX_CACHED_LINKS = 64;
 export class AntHost {
   #clientPromise: Promise<AutonomiClient> | undefined;
   #connected: AutonomiClient | undefined;
-  #config: HostConfig = { bootstrapMultiaddr: "", stayConnected: false };
+  #config: HostConfig = { bootstrapMultiaddr: "", stayConnected: false, disableCache: false };
   #lastConnectAttempt = 0;
   #state: ConnectionState = "idle";
   #network = "mainnet";
@@ -100,6 +105,8 @@ export class AntHost {
     if (changed && (this.#clientPromise || this.#connected)) {
       this.#closeClient("Network settings changed; reconnects on next use");
     }
+    // Apply the cache setting to the files already open: idle ones close now.
+    for (const [key, slot] of this.#readers) this.#touch(key, slot, 0);
     this.#connectAhead();
     return this.status();
   }
@@ -134,7 +141,7 @@ export class AntHost {
   async open(source: AntSource, { detectType }: { detectType: boolean }): Promise<FileInfo> {
     const file = await this.#open(source);
     if (!detectType) return file.info;
-    const info = await this.#detectType(file);
+    const info = await this.#holding(source, () => this.#detectType(file));
     if (!file.primed && isMedia(info.contentType)) {
       file.primed = true;
       primePlayback(file.reader);
@@ -151,20 +158,46 @@ export class AntHost {
     if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(length) || length < 0 || length > MAX_READ_BYTES) {
       throw new RangeError(`Invalid read range ${start}+${length}`);
     }
-    const key = sourceKey(source);
     const file = await this.#open(source);
+    const read = () => file.reader.read(start, length);
+    return this.#holding(source, () => (background ? this.#scheduler.run(file.reader.size, read) : read()));
+  }
+
+  /** Keep a file open while `work` uses it. */
+  async #holding<T>(source: AntSource, work: () => Promise<T>): Promise<T> {
+    const key = sourceKey(source);
     const slot = this.#readers.get(key);
-    if (slot) slot.activeReads += 1;
+    if (slot) {
+      slot.activeReads += 1;
+      clearTimeout(slot.closeTimer);
+    }
     try {
-      const read = () => file.reader.read(start, length);
-      return background ? await this.#scheduler.run(file.reader.size, read) : await read();
+      return await work();
     } finally {
       if (slot) {
         slot.activeReads -= 1;
-        slot.lastUsed = Date.now();
+        this.#touch(key, slot);
       }
       this.#lastActivity = Date.now();
     }
+  }
+
+  /**
+   * Note a use of a file. With the cache disabled, an idle open file closes
+   * after `lingerMs`, so the next request for it opens it afresh.
+   */
+  #touch(key: string, slot: ReaderSlot, lingerMs = UNCACHED_READER_LINGER_MS): void {
+    slot.lastUsed = Date.now();
+    clearTimeout(slot.closeTimer);
+    slot.closeTimer = undefined;
+    if (!this.#config.disableCache || !slot.ready || slot.activeReads > 0) return;
+    const close = () => {
+      if (this.#readers.get(key) !== slot || slot.activeReads > 0) return;
+      this.#readers.delete(key);
+      closeSlot(slot);
+    };
+    if (lingerMs <= 0) close();
+    else slot.closeTimer = setTimeout(close, lingerMs);
   }
 
   #detectType(file: OpenFile): Promise<FileInfo> {
@@ -186,14 +219,20 @@ export class AntHost {
     const key = sourceKey(source);
     const existing = this.#readers.get(key);
     if (existing) {
-      existing.lastUsed = Date.now();
+      this.#touch(key, existing);
       return existing.opening;
     }
-    const slot: ReaderSlot = { opening: this.#openFile(source), lastUsed: Date.now(), activeReads: 0 };
+    const slot: ReaderSlot = { opening: this.#openFile(source), ready: false, lastUsed: Date.now(), activeReads: 0 };
     this.#readers.set(key, slot);
-    slot.opening.catch(() => {
-      if (this.#readers.get(key) === slot) this.#readers.delete(key);
-    });
+    slot.opening.then(
+      () => {
+        slot.ready = true;
+        this.#touch(key, slot);
+      },
+      () => {
+        if (this.#readers.get(key) === slot) this.#readers.delete(key);
+      },
+    );
     this.#evictOverflow();
     return slot.opening;
   }
@@ -331,6 +370,7 @@ export class AntHost {
 }
 
 function closeSlot(slot: ReaderSlot): void {
+  clearTimeout(slot.closeTimer);
   slot.opening.then((file) => file.reader.close(), () => undefined);
 }
 

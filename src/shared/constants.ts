@@ -37,6 +37,13 @@ export const BLOCK_TIMEOUT_MS = 120_000;
 export const READER_IDLE_MS = 90_000;
 export const MAX_OPEN_READERS = 12;
 export const READER_SWEEP_INTERVAL_MS = 15_000;
+/**
+ * With the cache disabled, a file closes this long after its last read. One
+ * load makes several requests in quick succession (open, type detection, then
+ * reads in blocks), and closing between them would look the file up again
+ * for each.
+ */
+export const UNCACHED_READER_LINGER_MS = 3_000;
 
 /** The network client is closed after this long without open readers or requests, unless it stays connected. */
 export const CLIENT_IDLE_MS = 10 * 60_000;

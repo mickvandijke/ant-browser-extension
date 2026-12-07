@@ -11,11 +11,13 @@ const statusText = byId<HTMLElement>("status-text");
 const pageResources = byId<HTMLInputElement>("page-resources");
 const maxSize = byId<HTMLInputElement>("max-size");
 const stayConnected = byId<HTMLInputElement>("stay-connected");
+const disableCache = byId<HTMLInputElement>("disable-cache");
 const bootstrap = byId<HTMLInputElement>("bootstrap");
 const saveNetwork = byId<HTMLButtonElement>("save-network");
 
 pageResources.addEventListener("change", () => void saveSettings({ pageResources: pageResources.checked }));
 stayConnected.addEventListener("change", () => void saveSettings({ stayConnected: stayConnected.checked }));
+disableCache.addEventListener("change", () => void saveSettings({ disableCache: disableCache.checked }));
 maxSize.addEventListener("change", () => {
   void saveSettings({ maxPageResourceBytes: Math.round(Number(maxSize.value) * MEGABYTE) }).then(showSettings);
 });
@@ -29,6 +31,7 @@ void pollStatus();
 function showSettings(settings: Awaited<ReturnType<typeof loadSettings>>): void {
   pageResources.checked = settings.pageResources;
   stayConnected.checked = settings.stayConnected;
+  disableCache.checked = settings.disableCache;
   maxSize.value = String(Math.round(settings.maxPageResourceBytes / MEGABYTE));
   bootstrap.value = settings.bootstrapMultiaddr;
 }

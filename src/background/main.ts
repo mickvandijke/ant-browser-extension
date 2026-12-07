@@ -70,7 +70,11 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
 });
 
 onSettingsChanged((settings, previous) => {
-  if (settings.bootstrapMultiaddr === previous.bootstrapMultiaddr && settings.stayConnected === previous.stayConnected) {
+  if (
+    settings.bootstrapMultiaddr === previous.bootstrapMultiaddr &&
+    settings.stayConnected === previous.stayConnected &&
+    settings.disableCache === previous.disableCache
+  ) {
     return;
   }
   // A new host is configured as it is created; configuring connects it when it should stay connected.

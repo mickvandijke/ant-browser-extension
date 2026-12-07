@@ -13,6 +13,11 @@ export interface Settings {
    * take seconds longer than they do a few seconds later.
    */
   readonly stayConnected: boolean;
+  /**
+   * For testing: close each file shortly after its last read rather than
+   * keeping it open for reuse, so opening it again fetches it again.
+   */
+  readonly disableCache: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -20,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   maxPageResourceBytes: 256 * MEBIBYTE,
   bootstrapMultiaddr: "",
   stayConnected: true,
+  disableCache: false,
 });
 
 export const MIN_PAGE_RESOURCE_BYTES = MEBIBYTE;
@@ -57,5 +63,6 @@ export function normalizeSettings(value: Partial<Settings> | undefined): Setting
     bootstrapMultiaddr:
       typeof value?.bootstrapMultiaddr === "string" ? value.bootstrapMultiaddr.trim() : DEFAULT_SETTINGS.bootstrapMultiaddr,
     stayConnected: typeof value?.stayConnected === "boolean" ? value.stayConnected : DEFAULT_SETTINGS.stayConnected,
+    disableCache: typeof value?.disableCache === "boolean" ? value.disableCache : DEFAULT_SETTINGS.disableCache,
   };
 }

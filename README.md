@@ -92,6 +92,12 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   took 4 to 7 s in testing against about 2 s a few seconds later. Turn off
   **Stay connected** in the popup to connect on first use instead and
   disconnect after 10 minutes without work.
+- **Open files.** A file stays open for 90 seconds after its last read, so a
+  page that asks for it again is served from what was already fetched. For
+  testing, **Disable cache** under **Advanced** in the popup closes each file
+  3 seconds after its last read instead. The SDK's own chunk cache (32 MiB,
+  shared by the client) still serves recently fetched chunks; reload the
+  extension to empty it.
 - **Streaming with byte ranges.** The service worker answers
   `chrome-extension://<id>/ant/<link>` requests with HTTP range responses built
   from random-access reads. Opened in a tab, that URL is the file itself:
