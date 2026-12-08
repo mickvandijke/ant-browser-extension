@@ -74,8 +74,6 @@ export interface HostConfig {
   readonly bootstrapMultiaddr: string;
   /** Connect now, reconnect after failures, and never disconnect while idle. */
   readonly stayConnected: boolean;
-  /** Close files shortly after their last read instead of keeping them for reuse. */
-  readonly disableCache: boolean;
 }
 
 /** Requests the offscreen network host answers. */
@@ -93,6 +91,12 @@ export type HostRequest =
        * Callers that read the whole file pass false and detect the type themselves.
        */
       readonly detectType?: boolean;
+      /**
+       * The page (service-worker client ID) that streams the file. A video or
+       * audio file stays open while that page is open, so the player can seek
+       * and resume without the file being looked up again.
+       */
+      readonly page?: string;
     }
   | {
       readonly type: "read";
@@ -106,11 +110,14 @@ export type HostRequest =
 export type TabDisposition = "current" | "foreground" | "background";
 
 /** Requests only the background service worker answers. */
-export type BackgroundOnlyRequest = {
-  readonly type: "open-link";
-  readonly source: AntSource;
-  readonly disposition: TabDisposition;
-};
+export type BackgroundOnlyRequest =
+  | {
+      readonly type: "open-link";
+      readonly source: AntSource;
+      readonly disposition: TabDisposition;
+    }
+  /** Which of these service-worker clients (pages) are still open. */
+  | { readonly type: "open-pages"; readonly clients: readonly string[] };
 
 export type BackgroundRequest = HostRequest | BackgroundOnlyRequest;
 
@@ -123,6 +130,7 @@ export interface ResponseMap {
   open: FileInfo;
   read: Uint8Array;
   "open-link": null;
+  "open-pages": string[];
 }
 
 export type ResponseOf<Request extends { type: keyof ResponseMap }> = ResponseMap[Request["type"]];

@@ -49,7 +49,7 @@ function contentSecurityPolicy(contentType: string): string | undefined {
  * natively and the browser's download manager can save large files without
  * holding them in memory. Returns `undefined` for any other URL.
  */
-export function handleStreamFetch(request: Request): Promise<Response> | undefined {
+export function handleStreamFetch(request: Request, page?: string): Promise<Response> | undefined {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(STREAM_PATH_PREFIX)) return undefined;
   const parsed = parseStreamUrl(url);
@@ -60,7 +60,7 @@ export function handleStreamFetch(request: Request): Promise<Response> | undefin
     }
     return Promise.resolve(textResponse(400, "Not an Autonomi link"));
   }
-  return route(request, parsed.source, parsed.download).catch((error: unknown) =>
+  return route(request, parsed.source, parsed.download, page).catch((error: unknown) =>
     textResponse(502, `Could not load ${parsed.source.link}\n\n${error instanceof Error ? error.message : String(error)}`),
   );
 }
@@ -70,14 +70,14 @@ export function handleStreamFetch(request: Request): Promise<Response> | undefin
  * shows or downloads as it would any other. A manifest of several files has
  * no single file to show, so it goes to the viewer's list instead.
  */
-async function route(request: Request, source: AntSource, download: boolean): Promise<Response> {
+async function route(request: Request, source: AntSource, download: boolean, page?: string): Promise<Response> {
   if (request.mode === "navigate" && !download && source.entry === undefined) {
     const description = await askHost({ type: "describe", link: source.link });
     if (description.kind === "manifest" && description.entries.length !== 1) {
       return Response.redirect(chrome.runtime.getURL(viewerPath(source)), 302);
     }
   }
-  return serve(request, source, download);
+  return serve(request, source, download, page);
 }
 
 function viewerUrl(encodedBody: string): string {
@@ -90,14 +90,15 @@ function viewerUrl(encodedBody: string): string {
   return chrome.runtime.getURL(`/${VIEWER_PAGE}#${ANT_LINK_PREFIX}${body}`);
 }
 
-async function serve(request: Request, source: AntSource, download: boolean): Promise<Response> {
+async function serve(request: Request, source: AntSource, download: boolean, page?: string): Promise<Response> {
   if (EXECUTABLE_DESTINATIONS.has(request.destination)) {
     return textResponse(403, "Autonomi content is never executed as extension code");
   }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return textResponse(405, "Method not allowed");
   }
-  const info = await askHost({ type: "open", source });
+  // A download has no page; the file stays open only while it transfers.
+  const info = await askHost({ type: "open", source, ...(page && !download ? { page } : {}) });
   const range = parseRange(request.headers.get("range"), info.size);
   if (!range) {
     return new Response(null, {

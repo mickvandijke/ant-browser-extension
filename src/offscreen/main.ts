@@ -17,7 +17,10 @@ serveRequests<HostRequest>("offscreen", async (request) => {
     case "describe":
       return host.describe(request.link);
     case "open":
-      return host.open(request.source, { detectType: request.detectType ?? true });
+      return host.open(request.source, {
+        detectType: request.detectType ?? true,
+        ...(request.page ? { page: request.page } : {}),
+      });
     case "read":
       return host.read(request.source, request.start, request.length, { background: request.background ?? false });
   }

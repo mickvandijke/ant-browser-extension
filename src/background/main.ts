@@ -17,7 +17,8 @@ self.addEventListener("install", () => void self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
-  const response = handleStreamFetch(event.request);
+  // A player's requests come from its page; a navigation creates the page.
+  const response = handleStreamFetch(event.request, event.clientId || event.resultingClientId || undefined);
   if (response) event.respondWith(response);
 });
 
@@ -25,6 +26,10 @@ serveRequests<BackgroundRequest>("background", async (request, sender) => {
   if (request.type === "open-link") {
     await openLink(request.source, request.disposition, sender.tab);
     return null;
+  }
+  if (request.type === "open-pages") {
+    const open = new Set((await self.clients.matchAll({ type: "window", includeUncontrolled: true })).map((client) => client.id));
+    return request.clients.filter((id) => open.has(id));
   }
   // Reporting status must not start the network host.
   if (request.type === "status" && !(await hasOffscreenDocument())) {
@@ -70,11 +75,7 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
 });
 
 onSettingsChanged((settings, previous) => {
-  if (
-    settings.bootstrapMultiaddr === previous.bootstrapMultiaddr &&
-    settings.stayConnected === previous.stayConnected &&
-    settings.disableCache === previous.disableCache
-  ) {
+  if (settings.bootstrapMultiaddr === previous.bootstrapMultiaddr && settings.stayConnected === previous.stayConnected) {
     return;
   }
   // A new host is configured as it is created; configuring connects it when it should stay connected.

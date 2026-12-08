@@ -14,15 +14,15 @@ import {
   MAX_READ_BYTES,
   MEDIA_PRIME_HEAD_BYTES,
   MEDIA_PRIME_TAIL_BYTES,
-  READER_IDLE_MS,
   RECONNECT_INTERVAL_MS,
   READER_SWEEP_INTERVAL_MS,
   SNIFF_BYTES,
-  UNCACHED_READER_LINGER_MS,
+  READER_LINGER_MS,
   WASM_PATH,
 } from "../shared/constants.js";
 import { previewKind, resolveContentType } from "../shared/content-type.js";
 import { rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
+import { askBackground } from "../shared/messaging.js";
 import type { ConnectionState, FileInfo, HostConfig, HostStatus, LinkDescription } from "../shared/protocol.js";
 import { ReadScheduler } from "./scheduler.js";
 
@@ -47,7 +47,9 @@ interface ReaderSlot {
   ready: boolean;
   lastUsed: number;
   activeReads: number;
-  /** With the cache disabled, closes the file once it has been idle briefly. */
+  /** Pages playing the file; it stays open while any of them is open. */
+  readonly pages: Set<string>;
+  /** Closes the file once nothing has used it for a moment. */
   closeTimer?: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -57,13 +59,15 @@ const MAX_CACHED_LINKS = 64;
  * Owns the extension's single Autonomi network client and its open readers.
  *
  * Every tab, page resource, and stream shares this client, so connections and
- * verified records are reused. The client connects on first use and closes
- * after a period without work.
+ * verified records are reused. A file is open only while it is used: it
+ * closes moments after its last read, or, for video and audio played in a
+ * tab, once that tab no longer shows it. The client connects on first use and
+ * closes after a period without work, unless it stays connected.
  */
 export class AntHost {
   #clientPromise: Promise<AutonomiClient> | undefined;
   #connected: AutonomiClient | undefined;
-  #config: HostConfig = { bootstrapMultiaddr: "", stayConnected: false, disableCache: false };
+  #config: HostConfig = { bootstrapMultiaddr: "", stayConnected: false };
   #lastConnectAttempt = 0;
   #state: ConnectionState = "idle";
   #network = "mainnet";
@@ -105,8 +109,6 @@ export class AntHost {
     if (changed && (this.#clientPromise || this.#connected)) {
       this.#closeClient("Network settings changed; reconnects on next use");
     }
-    // Apply the cache setting to the files already open: idle ones close now.
-    for (const [key, slot] of this.#readers) this.#touch(key, slot, 0);
     this.#connectAhead();
     return this.status();
   }
@@ -138,13 +140,16 @@ export class AntHost {
    * metadata do not give it (one record, which the first read needs anyway),
    * and read media ahead for a player.
    */
-  async open(source: AntSource, { detectType }: { detectType: boolean }): Promise<FileInfo> {
+  async open(source: AntSource, { detectType, page }: { detectType: boolean; page?: string }): Promise<FileInfo> {
     const file = await this.#open(source);
     if (!detectType) return file.info;
     const info = await this.#holding(source, () => this.#detectType(file));
-    if (!file.primed && isMedia(info.contentType)) {
-      file.primed = true;
-      primePlayback(file.reader);
+    if (isMedia(info.contentType)) {
+      if (page) this.#readers.get(sourceKey(source))?.pages.add(page);
+      if (!file.primed) {
+        file.primed = true;
+        primePlayback(file.reader);
+      }
     }
     return info;
   }
@@ -183,21 +188,37 @@ export class AntHost {
   }
 
   /**
-   * Note a use of a file. With the cache disabled, an idle open file closes
-   * after `lingerMs`, so the next request for it opens it afresh.
+   * Note a use of a file, and close it shortly after the last one unless a
+   * page is playing it. Loading it again then opens it afresh.
    */
-  #touch(key: string, slot: ReaderSlot, lingerMs = UNCACHED_READER_LINGER_MS): void {
+  #touch(key: string, slot: ReaderSlot): void {
     slot.lastUsed = Date.now();
     clearTimeout(slot.closeTimer);
     slot.closeTimer = undefined;
-    if (!this.#config.disableCache || !slot.ready || slot.activeReads > 0) return;
-    const close = () => {
-      if (this.#readers.get(key) !== slot || slot.activeReads > 0) return;
+    if (!slot.ready || slot.activeReads > 0 || slot.pages.size > 0) return;
+    slot.closeTimer = setTimeout(() => {
+      if (this.#readers.get(key) !== slot || slot.activeReads > 0 || slot.pages.size > 0) return;
       this.#readers.delete(key);
       closeSlot(slot);
-    };
-    if (lingerMs <= 0) close();
-    else slot.closeTimer = setTimeout(close, lingerMs);
+    }, READER_LINGER_MS);
+  }
+
+  /** Let go of files whose pages have closed or moved on. */
+  async #releaseClosedPages(): Promise<void> {
+    const pages = new Set<string>();
+    for (const slot of this.#readers.values()) for (const page of slot.pages) pages.add(page);
+    if (pages.size === 0) return;
+    let open: Set<string>;
+    try {
+      open = new Set(await askBackground({ type: "open-pages", clients: [...pages] }));
+    } catch {
+      return; // Ask again at the next sweep.
+    }
+    for (const [key, slot] of this.#readers) {
+      const before = slot.pages.size;
+      for (const page of slot.pages) if (!open.has(page)) slot.pages.delete(page);
+      if (before > 0 && slot.pages.size === 0) this.#touch(key, slot);
+    }
   }
 
   #detectType(file: OpenFile): Promise<FileInfo> {
@@ -222,7 +243,13 @@ export class AntHost {
       this.#touch(key, existing);
       return existing.opening;
     }
-    const slot: ReaderSlot = { opening: this.#openFile(source), ready: false, lastUsed: Date.now(), activeReads: 0 };
+    const slot: ReaderSlot = {
+      opening: this.#openFile(source),
+      ready: false,
+      lastUsed: Date.now(),
+      activeReads: 0,
+      pages: new Set(),
+    };
     this.#readers.set(key, slot);
     slot.opening.then(
       () => {
@@ -343,12 +370,7 @@ export class AntHost {
 
   #sweep(): void {
     const now = Date.now();
-    for (const [key, slot] of this.#readers) {
-      if (slot.activeReads === 0 && now - slot.lastUsed > READER_IDLE_MS) {
-        this.#readers.delete(key);
-        closeSlot(slot);
-      }
-    }
+    void this.#releaseClosedPages();
     if (this.#config.stayConnected) {
       if (!this.#clientPromise && now - this.#lastConnectAttempt > RECONNECT_INTERVAL_MS) this.#connectAhead();
     } else if (this.#connected && this.#readers.size === 0 && now - this.#lastActivity > CLIENT_IDLE_MS) {
@@ -360,7 +382,8 @@ export class AntHost {
     while (this.#readers.size > MAX_OPEN_READERS) {
       let oldest: [string, ReaderSlot] | undefined;
       for (const entry of this.#readers) {
-        if (entry[1].activeReads === 0 && (!oldest || entry[1].lastUsed < oldest[1].lastUsed)) oldest = entry;
+        const idle = entry[1].activeReads === 0 && entry[1].pages.size === 0;
+        if (idle && (!oldest || entry[1].lastUsed < oldest[1].lastUsed)) oldest = entry;
       }
       if (!oldest) return;
       this.#readers.delete(oldest[0]);
