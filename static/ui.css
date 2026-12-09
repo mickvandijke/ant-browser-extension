@@ -222,8 +222,7 @@ input[type="checkbox"] {
   color: var(--ink-soft);
 }
 
-.meta,
-.hint {
+.meta {
   color: var(--ink-soft);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
@@ -233,21 +232,6 @@ input[type="checkbox"] {
   background: var(--paper-raised);
   border-radius: var(--radius-card);
   box-shadow: var(--card-shadow);
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--card-rule);
-}
-
-.card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
 }
 
 .open-form {
@@ -362,62 +346,178 @@ input[type="checkbox"] {
   }
 }
 
-/* Popup */
+/* Popup: a short list of settings, each a row with its control on the right. */
 
 .popup {
-  width: 360px;
+  width: 340px;
 }
 
 .popup .masthead {
-  padding: 16px 16px 4px;
+  padding: 16px 16px 6px;
+}
+
+.popup .wordmark img {
+  height: 20px;
 }
 
 .popup-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px 16px 16px;
+  padding: 10px 12px 14px;
 }
 
-.toggle {
+.settings {
+  overflow: clip;
+}
+
+.setting {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
   cursor: pointer;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.field input[type="number"] {
-  width: 120px;
-}
-
-details {
+.settings > * + * {
   border-top: 1px solid var(--card-rule);
-  padding-top: 12px;
 }
 
-details[open] {
+.setting-text {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
+  min-width: 0;
 }
 
-summary {
+.setting-title {
+  font-weight: 700;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.setting-detail {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.setting-detail code {
+  font-size: 0.95em;
+}
+
+/* Switches, drawn from the checkbox so they stay keyboard and screen-reader native. */
+input.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 22%, var(--paper-raised));
   cursor: pointer;
-  list-style-position: inside;
+  transition: background-color 140ms ease;
 }
 
-summary.label {
-  line-height: 1.5;
+input.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper-raised);
+  box-shadow: 0 1px 2px rgba(35, 42, 89, 0.3);
+  transition: transform 140ms ease;
 }
 
-.popup-body > .hint {
-  padding-inline: 4px;
+input.switch:checked {
+  background: var(--ink);
+}
+
+input.switch:checked::after {
+  transform: translateX(16px);
+}
+
+input.switch:focus-visible {
+  outline-offset: 2px;
+}
+
+.number-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.number-field input {
+  width: 64px;
+  height: 30px;
+  padding: 0 8px;
+  text-align: right;
+  letter-spacing: 0;
+}
+
+.unit {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.setting-group summary {
+  list-style: none;
+}
+
+.setting-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 1.5px solid var(--ink-soft);
+  border-bottom: 1.5px solid var(--ink-soft);
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+}
+
+.setting-group[open] .chevron {
+  transform: rotate(45deg);
+}
+
+.setting-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+
+.setting-panel input {
+  height: 34px;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+}
+
+.setting-panel button {
+  height: 32px;
+  padding: 4px 12px;
+}
+
+.footnote {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.footnote kbd {
+  font-size: 0.85em;
 }
 
 /* Link page: the link form, a manifest's files, and links that cannot open. */

@@ -13,6 +13,7 @@ const maxSize = byId<HTMLInputElement>("max-size");
 const stayConnected = byId<HTMLInputElement>("stay-connected");
 const bootstrap = byId<HTMLInputElement>("bootstrap");
 const saveNetwork = byId<HTMLButtonElement>("save-network");
+const networkName = byId<HTMLElement>("network-name");
 
 pageResources.addEventListener("change", () => void saveSettings({ pageResources: pageResources.checked }));
 stayConnected.addEventListener("change", () => void saveSettings({ stayConnected: stayConnected.checked }));
@@ -31,6 +32,7 @@ function showSettings(settings: Awaited<ReturnType<typeof loadSettings>>): void 
   stayConnected.checked = settings.stayConnected;
   maxSize.value = String(Math.round(settings.maxPageResourceBytes / MEGABYTE));
   bootstrap.value = settings.bootstrapMultiaddr;
+  networkName.textContent = settings.bootstrapMultiaddr ? "Custom bootstrap node" : "Mainnet";
 }
 
 async function pollStatus(): Promise<void> {
