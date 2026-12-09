@@ -35,11 +35,12 @@ and select the `dist/` folder.
 
 ## Example site
 
-[`examples/gallery/`](examples/gallery/index.html) is an ordinary static page with
-no scripts, whose photo, favicon, audio, text, video, and download links are all
-`ant://` links to files on mainnet: the same files and manifests as
-try.autonomi.com's demo. It styles its loading placeholders with
-`data-ant-state` alone.
+[`examples/gallery/`](examples/gallery/index.html) is a demo page in the
+Autonomi brand: an ordinary static page with no scripts, whose video, photo,
+audio, document, and download links are all `ant://` links to files on
+mainnet, the same files and manifests as try.autonomi.com's demo. Its video
+streams with seeking. It styles its loading placeholders, and its "extension
+active" status, with `data-ant-state` alone.
 
 Its links are manifest links, which carry each file's DataMap and name. A plain
 `ant://<address>` first has to look up the DataMap on the network; with a
@@ -52,8 +53,7 @@ npm run example            # or only serve it at http://127.0.0.1:8080 (PORT to 
 ```
 
 Open it over HTTP rather than as a file: content scripts run on `file://` pages
-only after **Allow access to file URLs** is turned on for the extension. The
-in-page video is 55 MB and is fetched whole before it plays.
+only after **Allow access to file URLs** is turned on for the extension.
 
 ## Link forms
 
@@ -148,9 +148,23 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   (`img-src`, `media-src`, ...), as for any client-generated media.
 - `<iframe src="ant://…">` gets a `sandbox` attribute if it has none, because a
   `blob:` URL would otherwise give network content your page's origin.
-- Page resources are fetched whole, up to a limit set in the popup (256 MB by
-  default). Larger files fail with `data-ant-error`; link to them instead, and
-  they stream when opened.
+- `<video src="ant://…">`, or a `<video>` whose `<source>` is an `ant://` link,
+  streams with seeking, like a video on try.autonomi.com, at any size. A web
+  page cannot stream from an extension (Chrome passes only the extension's own
+  pages to its service worker), so the extension plays the video in a frame of
+  its player page, `iframe[data-ant-player]`, inserted where the video was. The
+  frame takes the video's `class`, `style`, `width`, `height`, and playback
+  attributes (`controls`, `autoplay`, `muted`, `loop`, `playsinline`,
+  `preload`, `poster`, `controlslist`), fills its container's width, and takes
+  the video's own aspect ratio. Style it through a class: CSS written for the
+  `video` element does not reach it. The `<video>` stays in the page, hidden,
+  so references to it still work, but it does not play; scripts that control
+  playback do not reach the frame.
+- Other page resources, `<audio>` included, are fetched whole, up to a limit
+  set in the popup (256 MB by default). Larger files fail with
+  `data-ant-error`; link to them instead, and they stream when opened.
+- Text in an `<iframe>`, such as Markdown, is shown as plain text; HTML
+  renders in the frame's sandbox.
 - Scripts (`<script src="ant://…">`), CSS `url(ant://…)`, and `fetch("ant://…")`
   are not supported.
 
@@ -181,8 +195,9 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
 - When you type `ant://…`, Chrome may send the text to your search engine's
   suggestion service before you press Enter. The page request itself is
   redirected before it is sent. Use the `ant` keyword to avoid suggestions.
-- Page `<video>`/`<audio>` elements receive the whole file before playback,
-  within the size limit. A file opened in its own tab streams with seeking.
+- Page `<audio>` elements receive the whole file before playback, within the
+  size limit. Page videos stream in a player frame, which page scripts cannot
+  control.
 - Sites whose Content Security Policy blocks `blob:` URLs cannot show
   `ant://` resources.
 - The address bar shows the file's `chrome-extension://<id>/ant/…` URL, not
@@ -227,6 +242,7 @@ src/
   content/     page resources and link clicks
   viewer/      the link form, manifest file lists, and link errors
   popup/       network status and settings
+  player/      streams a page's ant:// video inside an extension frame
   shared/      link grammar, message protocol, ranges, content types, settings
 static/        manifest, HTML/CSS, Autonomi icons, and bundled fonts
 scripts/       build, dev loop, browser launcher, example server, icon rendering, end-to-end test
@@ -243,5 +259,6 @@ The pages use the Autonomi brand as try.autonomi.com does. The Autonomi logo
 and mark (`static/icons/`) are Autonomi's trademarks and are not covered by
 the licenses above; `npm run icons` renders the extension icons from the mark.
 Inter and IBM Plex Mono are bundled under the SIL Open Font License 1.1; their
-licenses are in `static/fonts/`. The brand's display faces, Method and FK Roman
-Standard, are proprietary and are not bundled.
+licenses are in `static/fonts/` (and the example's in
+`examples/gallery/assets/fonts/`). The brand's display faces, Method and FK
+Roman Standard, are proprietary and are not bundled.

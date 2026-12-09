@@ -1,7 +1,8 @@
 import { EMBED_READ_CONCURRENCY, MAX_READ_BYTES } from "../shared/constants.js";
-import { resolveContentType } from "../shared/content-type.js";
+import { isTextual, resolveContentType } from "../shared/content-type.js";
 import { isAntLink, parseSource, sourceKey, type AntSource } from "../shared/link.js";
 import { askBackground } from "../shared/messaging.js";
+import { isPlayerMessage, PLAYER_FLAGS, PLAYER_VALUES, playerPath, type PlayerOptions } from "../shared/player.js";
 import type { FileInfo, TabDisposition } from "../shared/protocol.js";
 import { loadSettings, onSettingsChanged, type Settings } from "../shared/settings.js";
 import { rewriteSrcset, srcsetLinks } from "./srcset.js";
@@ -52,10 +53,28 @@ const settingsLoaded = loadSettings().then((loaded) => {
 });
 let observer: MutationObserver | undefined;
 
+/**
+ * Videos stream in a frame of the extension's player, because a web page
+ * cannot stream from the extension itself. The frame takes the video's place;
+ * the video stays in the page, hidden, so the page's references to it hold.
+ */
+interface Player {
+  readonly frame: HTMLIFrameElement;
+  /** Which attribute's progress the frame reports: the video's `src`, or a `<source>`. */
+  readonly attribute: string;
+  /** Whether the frame's shape waits for the video's own size. */
+  readonly sizedByVideo: boolean;
+}
+const players = new WeakMap<HTMLVideoElement, Player>();
+const PLAYER_ATTRIBUTE = "data-ant-player";
+/** A player's shape until the video's own size is known. */
+const DEFAULT_PLAYER_RATIO = "16 / 9";
+
 start();
 
 function start(): void {
   installLinkHandler();
+  window.addEventListener("message", onPlayerMessage);
   // Watch from the first parsed element rather than after settings load.
   observe();
   void settingsLoaded.then((loaded) => {
@@ -87,6 +106,9 @@ function observe(): void {
       for (const node of record.addedNodes) {
         if (node instanceof Element) scan(node);
       }
+      for (const node of record.removedNodes) {
+        if (node instanceof Element) removePlayers(node);
+      }
     }
   });
   observer.observe(document, {
@@ -114,6 +136,14 @@ function processAttribute(element: Element, attribute: string): void {
   if (!value) return;
   if (element.tagName === "LINK" && !isResourceLink(element)) return;
   if (element.tagName === "INPUT" && (element as HTMLInputElement).type !== "image") return;
+  const video = streamingVideo(element, attribute);
+  if (video) {
+    if (isAntLink(value)) mountPlayer(video, element === video ? "src" : "source", value);
+    else unmountPlayer(video);
+    return;
+  }
+  // The player shows an `ant://` poster itself.
+  if (element instanceof HTMLVideoElement && attribute === "poster" && players.has(element)) return;
   if (attribute === "srcset") {
     if (srcsetLinks(value).length > 0) void replaceSrcset(element, value);
     else forget(element, attribute);
@@ -136,7 +166,7 @@ async function replaceUrl(element: Element, attribute: string, value: string): P
       // A blob URL has the page's origin. Untrusted network documents must not.
       element.setAttribute("sandbox", "");
     }
-    const url = await objectUrl(source);
+    const url = await objectUrl(source, element.tagName === "IFRAME");
     // The page may have pointed the element elsewhere while this loaded.
     if (element.getAttribute(attribute) !== value) return;
     track(element, attribute, { state: "loaded" });
@@ -176,6 +206,110 @@ function reloadMedia(element: Element): void {
   }
 }
 
+/**
+ * The video an attribute streams into: a `<video>`'s own `src`, or the `src`
+ * of a `<source>` in a video that has none.
+ */
+function streamingVideo(element: Element, attribute: string): HTMLVideoElement | undefined {
+  if (attribute !== "src") return undefined;
+  if (element instanceof HTMLVideoElement) return element;
+  const parent = element.parentElement;
+  if (element.tagName === "SOURCE" && parent instanceof HTMLVideoElement && !parent.hasAttribute("src")) return parent;
+  return undefined;
+}
+
+function mountPlayer(video: HTMLVideoElement, attribute: string, value: string): void {
+  const source = parseSource(value);
+  if (!source) {
+    markFailed(video, attribute, `Not a valid Autonomi link: ${value}`);
+    return;
+  }
+  const url = chrome.runtime.getURL(playerPath(source, playerOptions(video)));
+  const existing = players.get(video);
+  if (existing?.frame.isConnected) {
+    if (existing.frame.src !== url) existing.frame.src = url;
+  } else {
+    players.set(video, createPlayer(video, url, attribute));
+  }
+  // Hidden, not removed, so the page's own references to it still work.
+  video.style.setProperty("display", "none", "important");
+  track(video, attribute, { state: "loading" });
+}
+
+function createPlayer(video: HTMLVideoElement, url: string, attribute: string): Player {
+  const frame = document.createElement("iframe");
+  for (const name of ["class", "style", "width", "height", "title"]) {
+    const value = video.getAttribute(name);
+    if (value !== null) frame.setAttribute(name, value);
+  }
+  frame.setAttribute(PLAYER_ATTRIBUTE, "");
+  frame.title ||= video.getAttribute("aria-label") || "Video";
+  frame.allow = "autoplay; fullscreen; picture-in-picture";
+  // Styles written for the video do not reach the frame, so it takes the
+  // common shape of one: the container's width, and the video's own aspect.
+  const style = frame.style;
+  style.border ||= "0";
+  style.backgroundColor ||= "#000";
+  if (!frame.hasAttribute("width")) style.width ||= "100%";
+  const sizedByVideo = !(video.hasAttribute("width") && video.hasAttribute("height"));
+  if (sizedByVideo) {
+    if (!frame.hasAttribute("height")) style.height ||= "auto";
+    style.aspectRatio ||= DEFAULT_PLAYER_RATIO;
+  }
+  frame.src = url;
+  video.before(frame);
+  return { frame, attribute, sizedByVideo };
+}
+
+function playerOptions(video: HTMLVideoElement): PlayerOptions {
+  const options: PlayerOptions = {};
+  for (const flag of PLAYER_FLAGS) if (video.hasAttribute(flag)) options[flag] = true;
+  for (const name of PLAYER_VALUES) {
+    const value = video.getAttribute(name);
+    if (value !== null) options[name] = value;
+  }
+  return options;
+}
+
+function unmountPlayer(video: HTMLVideoElement): void {
+  const player = players.get(video);
+  if (!player) return;
+  players.delete(video);
+  player.frame.remove();
+  video.style.removeProperty("display");
+  forget(video, player.attribute);
+}
+
+function removePlayers(root: Element): void {
+  const videos = root instanceof HTMLVideoElement ? [root] : [...root.querySelectorAll("video")];
+  for (const video of videos) {
+    const player = players.get(video);
+    if (!player) continue;
+    players.delete(video);
+    player.frame.remove();
+  }
+}
+
+/** The player frame reports the video's size and whether it plays. */
+function onPlayerMessage(event: MessageEvent): void {
+  if (!isPlayerMessage(event.data) || !event.source) return;
+  for (const video of document.querySelectorAll("video")) {
+    const player = players.get(video);
+    if (!player || player.frame.contentWindow !== event.source) continue;
+    const message = event.data;
+    if (message.event === "size") {
+      if (player.sizedByVideo && message.width > 0 && message.height > 0) {
+        player.frame.style.aspectRatio = `${message.width} / ${message.height}`;
+      }
+    } else if (message.event === "ready") {
+      track(video, player.attribute, { state: "loaded" });
+    } else {
+      markFailed(video, player.attribute, message.message);
+    }
+    return;
+  }
+}
+
 function markFailed(element: Element, attribute: string, error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
   track(element, attribute, { state: "error", message });
@@ -211,9 +345,13 @@ function showState(element: Element, states: ReadonlyMap<string, AttributeState>
   const all = [...states.values()];
   const failure = all.find((entry) => entry.state === "error");
   const state = all.some((entry) => entry.state === "loading") ? "loading" : failure ? "error" : "loaded";
-  element.setAttribute(STATE_ATTRIBUTE, state);
-  if (failure?.state === "error") element.setAttribute(ERROR_ATTRIBUTE, failure.message);
-  else element.removeAttribute(ERROR_ATTRIBUTE);
+  // A video's player frame shows its state too, since the frame is what the page shows.
+  const frame = element instanceof HTMLVideoElement ? players.get(element)?.frame : undefined;
+  for (const target of frame ? [element, frame] : [element]) {
+    target.setAttribute(STATE_ATTRIBUTE, state);
+    if (failure?.state === "error") target.setAttribute(ERROR_ATTRIBUTE, failure.message);
+    else target.removeAttribute(ERROR_ATTRIBUTE);
+  }
 }
 
 function isResourceLink(element: Element): boolean {
@@ -221,15 +359,25 @@ function isResourceLink(element: Element): boolean {
   return relations.some((relation) => RESOURCE_LINK_RELATIONS.has(relation));
 }
 
-function objectUrl(source: AntSource): Promise<string> {
-  const key = sourceKey(source);
+/**
+ * `asDocument` is for frames: text other than HTML is shown as plain text,
+ * because the browser would otherwise download types such as Markdown, and a
+ * sandboxed frame shows nothing instead.
+ */
+function objectUrl(source: AntSource, asDocument = false): Promise<string> {
+  const key = asDocument ? `${sourceKey(source)}#document` : sourceKey(source);
   let url = objectUrls.get(key);
   if (!url) {
-    url = fetchWhole(source).then((blob) => URL.createObjectURL(blob));
+    url = fetchWhole(source).then((blob) => URL.createObjectURL(asDocument ? asDocumentBlob(blob) : blob));
     url.catch(() => objectUrls.delete(key));
     objectUrls.set(key, url);
   }
   return url;
+}
+
+function asDocumentBlob(blob: Blob): Blob {
+  const type = blob.type.toLowerCase();
+  return isTextual(type) && !type.includes("html") ? new Blob([blob], { type: "text/plain; charset=utf-8" }) : blob;
 }
 
 /** Fetch a file as a Blob through the extension's shared network client. */

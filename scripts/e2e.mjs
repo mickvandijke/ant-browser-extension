@@ -149,6 +149,32 @@ try {
     // A file above the page-resource limit is refused by design.
     return [embed.error?.includes("page-resource limit") === true, embed.error];
   });
+  await step("page video streams in the player frame", async () => {
+    await page.waitForSelector("iframe[data-ant-player][data-ant-state=loaded], iframe[data-ant-player][data-ant-state=error]", { timeout });
+    const frameElement = await page.$("iframe[data-ant-player]");
+    const state = await frameElement.getAttribute("data-ant-state");
+    if (state !== "loaded") return [false, await frameElement.getAttribute("data-ant-error")];
+    const frame = await frameElement.contentFrame();
+    return frame.$eval(
+      "video",
+      (video, waitMs) =>
+        new Promise((resolve) => {
+          const started = performance.now();
+          const done = (ok, detail) => resolve([ok, `${detail} after ${((performance.now() - started) / 1000).toFixed(1)} s`]);
+          const timer = setTimeout(() => done(false, `timed out at readyState ${video.readyState}`), waitMs);
+          video.addEventListener("seeked", () => {
+            const decoded = () => {
+              clearTimeout(timer);
+              done(true, `${video.videoWidth}x${video.videoHeight}, seeked to ${video.currentTime.toFixed(0)} of ${video.duration.toFixed(0)} s`);
+            };
+            if (video.readyState >= 3) decoded();
+            else video.addEventListener("canplay", decoded, { once: true });
+          }, { once: true });
+          video.currentTime = video.duration / 2;
+        }),
+      timeout,
+    );
+  });
   await step("clicking an ant:// link opens the file", async () => {
     await page.click("#link");
     await page.waitForURL(/\/ant\//u, { timeout: 10_000, waitUntil: "commit" }).catch(() => undefined);
@@ -187,6 +213,7 @@ async function serveTestPages() {
     "/embed": `<!doctype html><title>embed</title>
       <img id="image" src="${imageLink}" alt="Small Autonomi image">
       <img id="resource" src="${link}" alt="Autonomi file">
+      <video id="video" controls preload="metadata" src="${link}"></video>
       <p><a id="link" href="${link}">Open in viewer</a></p>`,
   };
   const httpServer = createServer((request, response) => {

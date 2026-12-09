@@ -6,6 +6,8 @@ export const STREAM_PATH_PREFIX = "/ant/";
 
 export const VIEWER_PAGE = "viewer.html";
 export const OFFSCREEN_PAGE = "offscreen.html";
+/** Streams a page's `<video src="ant://…">` from inside an extension frame. */
+export const PLAYER_PAGE = "player.html";
 export const WASM_PATH = "wasm/ant_core_bg.wasm";
 
 /** Upper bound for an accepted link; manifest links embed DataMaps and can be long. */

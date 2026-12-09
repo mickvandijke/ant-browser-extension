@@ -27,6 +27,7 @@ const builds = [
   { ...common, entryPoints: { offscreen: "src/offscreen/main.ts" }, format: "esm" },
   { ...common, entryPoints: { viewer: "src/viewer/main.ts" }, format: "esm" },
   { ...common, entryPoints: { popup: "src/popup/main.ts" }, format: "esm" },
+  { ...common, entryPoints: { player: "src/player/main.ts" }, format: "esm" },
   { ...common, entryPoints: { content: "src/content/main.ts" }, format: "iife" },
 ].map((options) => ({ ...options, absWorkingDir: root, outdir: dist }));
 

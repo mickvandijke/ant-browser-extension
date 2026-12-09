@@ -40,7 +40,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["viewer.html", "ant/*"],
+      "resources": ["viewer.html", "player.html", "ant/*"],
       "matches": ["<all_urls>"]
     }
   ],

@@ -18,6 +18,8 @@ const TYPES = {
   ".json": "application/json",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".woff2": "font/woff2",
 };
 
 /** Serve `directory` on `port` (0 picks a free one). Resolves to its URL and a close function. */
