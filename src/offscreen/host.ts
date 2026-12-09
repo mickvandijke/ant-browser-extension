@@ -1,7 +1,9 @@
 import {
   AutonomiClient,
+  decodeManifest,
   manifestFileName,
   parseManifestLink,
+  type Manifest,
   type ManifestEntry,
   type PrivateFileReference,
   type PublicFileReader,
@@ -9,7 +11,10 @@ import {
 import {
   CLIENT_IDLE_MS,
   LARGE_FILE_BYTES,
+  MANIFEST_MAGIC,
   MAX_BACKGROUND_READS,
+  MAX_CACHED_SITES,
+  MAX_SITE_MANIFEST_BYTES,
   MAX_OPEN_READERS,
   MAX_READ_BYTES,
   MEDIA_PRIME_HEAD_BYTES,
@@ -24,6 +29,7 @@ import { previewKind, resolveContentType } from "../shared/content-type.js";
 import { rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
 import { askBackground } from "../shared/messaging.js";
 import type { ConnectionState, FileInfo, HostConfig, HostStatus, LinkDescription } from "../shared/protocol.js";
+import { resolveSitePath, siteIndexOf, type SiteResolution } from "../shared/site.js";
 import { ReadScheduler } from "./scheduler.js";
 
 /** What the client reads for a source. */
@@ -55,6 +61,12 @@ interface ReaderSlot {
 
 const MAX_CACHED_LINKS = 64;
 
+/** A decoded website: its entries by name. */
+interface Website {
+  readonly entries: ReadonlyMap<string, ManifestEntry>;
+  readonly names: ReadonlySet<string>;
+}
+
 /**
  * Owns the extension's single Autonomi network client and its open readers.
  *
@@ -74,6 +86,8 @@ export class AntHost {
   #message?: string;
   #readers = new Map<string, ReaderSlot>();
   #links = new Map<string, ReturnType<typeof parseManifestLink>>();
+  /** Decoded websites by file link; `undefined` for a file that is not one. Content never changes at an address. */
+  #sites = new Map<string, Promise<Website | undefined>>();
   #lastActivity = Date.now();
   readonly #wasmUrl = chrome.runtime.getURL(WASM_PATH);
   readonly #scheduler = new ReadScheduler(MAX_BACKGROUND_READS, LARGE_FILE_BYTES);
@@ -133,6 +147,12 @@ export class AntHost {
         ...((entry.knownSize ?? entry.size) !== undefined ? { size: entry.knownSize ?? entry.size } : {}),
       })),
     };
+  }
+
+  /** Resolve a path inside the website at a file link, or report that the file is not a website. */
+  async site(link: string, path: string): Promise<SiteResolution> {
+    const website = await this.#website(link);
+    return website ? resolveSitePath(website.names, path) : { kind: "not-site" };
   }
 
   /**
@@ -292,7 +312,13 @@ export class AntHost {
     const dataMap = rawDataMapBytes(source.link);
     if (dataMap) return source.entry ? { dataMap, name: source.entry } : { dataMap };
     const parsed = await this.#parseLink(source.link);
-    if (parsed.kind === "file") return parsed.address;
+    if (parsed.kind === "file") {
+      if (source.entry === undefined) return parsed.address;
+      // A file link with an entry names a page of the website at the address.
+      const page = (await this.#website(source.link))?.entries.get(source.entry);
+      if (!page) throw new Error(`The website has no file named ${source.entry}`);
+      return page;
+    }
     const entries = parsed.manifest.entries;
     if (entries.length === 0) throw new Error("The manifest lists no files");
     if (source.entry === undefined) return entries[0]!;
@@ -302,6 +328,49 @@ export class AntHost {
       entries.find((candidate) => manifestFileName(candidate) === wanted);
     if (!entry) throw new Error(`The manifest has no file named ${wanted}`);
     return entry;
+  }
+
+  /** The website at a file link, decoded once; `undefined` when the file is not one. */
+  #website(link: string): Promise<Website | undefined> {
+    let website = this.#sites.get(link);
+    if (website) {
+      // Most recently used last, so the oldest is evicted first.
+      this.#sites.delete(link);
+      this.#sites.set(link, website);
+      return website;
+    }
+    website = this.#loadWebsite(link);
+    // A failed lookup decides nothing; the next request tries again.
+    website.catch(() => this.#sites.delete(link));
+    this.#sites.set(link, website);
+    if (this.#sites.size > MAX_CACHED_SITES) {
+      const oldest = this.#sites.keys().next().value;
+      if (oldest !== undefined) this.#sites.delete(oldest);
+    }
+    return website;
+  }
+
+  /**
+   * Decide whether a file is a website: a manifest, no larger than the
+   * largest the extension reads as one, with an index page at its root. Only
+   * the first bytes of any other file are read, and those are what showing it
+   * reads first anyway.
+   */
+  async #loadWebsite(link: string): Promise<Website | undefined> {
+    if ((await this.#parseLink(link)).kind !== "file") return undefined;
+    const source: AntSource = { link };
+    const file = await this.#open(source);
+    const manifest = await this.#holding(source, async () => {
+      const { reader } = file;
+      if (reader.size < MANIFEST_MAGIC.length || reader.size > MAX_SITE_MANIFEST_BYTES) return undefined;
+      const head = await reader.read(0, MANIFEST_MAGIC.length);
+      if (!MANIFEST_MAGIC.every((byte, index) => head[index] === byte)) return undefined;
+      return decodeWebsiteManifest(await readWhole(reader), this.#wasmUrl);
+    });
+    if (!manifest) return undefined;
+    const names = new Set(manifest.entries.map((entry) => entry.name));
+    if (siteIndexOf(names) === undefined) return undefined;
+    return { entries: new Map(manifest.entries.map((entry) => [entry.name, entry])), names };
   }
 
   #parseLink(link: string): ReturnType<typeof parseManifestLink> {
@@ -389,6 +458,24 @@ export class AntHost {
       this.#readers.delete(oldest[0]);
       closeSlot(oldest[1]);
     }
+  }
+}
+
+/** A file's bytes, read in the largest ranges the reader allows. */
+async function readWhole(reader: PublicFileReader): Promise<Uint8Array> {
+  const bytes = new Uint8Array(reader.size);
+  for (let offset = 0; offset < reader.size; offset += MAX_READ_BYTES) {
+    bytes.set(await reader.read(offset, Math.min(MAX_READ_BYTES, reader.size - offset)), offset);
+  }
+  return bytes;
+}
+
+/** The manifest in `bytes`, or `undefined` when they are not a valid one: such a file is shown as a file. */
+async function decodeWebsiteManifest(bytes: Uint8Array, wasm: string): Promise<Manifest | undefined> {
+  try {
+    return await decodeManifest(bytes, { wasm });
+  } catch {
+    return undefined;
   }
 }
 

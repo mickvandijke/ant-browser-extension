@@ -3,5 +3,5 @@
   "compilerOptions": {
     "lib": ["ES2023", "WebWorker"]
   },
-  "include": ["src/background", "src/shared"]
+  "include": ["src/background", "src/site-worker", "src/shared"]
 }

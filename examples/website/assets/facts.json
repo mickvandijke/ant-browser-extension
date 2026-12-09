@@ -1,0 +1,6 @@
+[
+  "This whole site is one manifest; the site's address is the address of that manifest.",
+  "Every file was checked against its address before your browser used it.",
+  "The content of an address never changes. A new version of this site gets a new address.",
+  "This script read this file from the site itself, by its path."
+]

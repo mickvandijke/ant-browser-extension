@@ -44,6 +44,45 @@
           </span>
         </label>
 
+        <details id="website-scripts" class="setting-group">
+          <summary class="setting">
+            <span class="setting-text">
+              <span class="setting-title">Website scripts</span>
+              <span id="site-scripts-state" class="setting-detail">Off: websites are static pages</span>
+            </span>
+            <span class="chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="setting-panel">
+            <label class="setting">
+              <span class="setting-text">
+                <span class="setting-title">Run website scripts</span>
+                <span class="setting-detail">In a sandbox, at the site's own address</span>
+              </span>
+              <input id="site-scripts" class="switch" type="checkbox" role="switch" />
+            </label>
+            <label class="setting">
+              <span class="setting-text">
+                <span class="setting-title">Open sandbox automatically</span>
+                <span id="site-auto-open-detail" class="setting-detail">Off: a site offers a link to its sandbox</span>
+              </span>
+              <input id="site-auto-open" class="switch" type="checkbox" role="switch" />
+            </label>
+            <input
+              id="site-domain"
+              type="text"
+              spellcheck="false"
+              placeholder="Site domain"
+              aria-label="Site domain"
+            />
+            <p id="site-domain-detail" class="setting-detail">
+              In the sandbox, a website opens at its own subdomain of this domain, which serves only the page that
+              connects it to this extension. The domain sees which websites you open there. Leave empty for the
+              built-in domain.
+            </p>
+            <button id="save-site-domain" type="button" class="secondary">Save</button>
+          </div>
+        </details>
+
         <details class="setting-group">
           <summary class="setting">
             <span class="setting-text">

@@ -8,6 +8,9 @@ import * as esbuild from "esbuild";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const dist = join(root, "dist");
+/** What the site domain serves on every subdomain: a bootstrap page and the sites' service worker. */
+export const siteDomainDist = join(root, "dist-site-domain");
+const siteDomainDir = join(root, "site-domain");
 const staticDir = join(root, "static");
 const sdkDist = join(root, "node_modules", "@withautonomi", "ant-browser-sdk", "dist");
 /** Editors write a file in several steps; wait for them to finish. */
@@ -29,7 +32,11 @@ const builds = [
   { ...common, entryPoints: { popup: "src/popup/main.ts" }, format: "esm" },
   { ...common, entryPoints: { player: "src/player/main.ts" }, format: "esm" },
   { ...common, entryPoints: { content: "src/content/main.ts" }, format: "iife" },
-].map((options) => ({ ...options, absWorkingDir: root, outdir: dist }));
+]
+  .map((options) => ({ ...options, outdir: dist }))
+  // Not part of the extension: the site domain serves it as /sw.js.
+  .concat([{ ...common, entryPoints: { sw: "src/site-worker/main.ts" }, format: "iife", outdir: siteDomainDist }])
+  .map((options) => ({ ...options, absWorkingDir: root }));
 
 /**
  * Build once, or with `watch` keep rebuilding. `onBuild` is called after each
@@ -40,6 +47,8 @@ const builds = [
 export async function build({ watch = false, onBuild } = {}) {
   await rm(dist, { recursive: true, force: true });
   await mkdir(join(dist, "wasm"), { recursive: true });
+  await rm(siteDomainDist, { recursive: true, force: true });
+  await cp(siteDomainDir, siteDomainDist, { recursive: true });
 
   await copyStatic();
 

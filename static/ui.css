@@ -352,6 +352,11 @@ input[type="checkbox"] {
   width: 340px;
 }
 
+/* The same settings opened in a tab, from a link to them. */
+.popup.standalone {
+  margin: 48px auto;
+}
+
 .popup .masthead {
   padding: 16px 16px 6px;
 }
@@ -442,6 +447,11 @@ input.switch:checked::after {
   transform: translateX(16px);
 }
 
+input.switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 input.switch:focus-visible {
   outline-offset: 2px;
 }
@@ -507,6 +517,20 @@ input.switch:focus-visible {
 .setting-panel button {
   height: 32px;
   padding: 4px 12px;
+}
+
+/* A switch inside a panel is a setting row of its own, not one of the panel's text fields. */
+.setting-panel .setting {
+  width: 100%;
+  padding: 0;
+}
+
+.setting-panel input.switch {
+  height: 20px;
+}
+
+.setting-detail[data-state="error"] {
+  color: var(--signal);
 }
 
 .footnote {

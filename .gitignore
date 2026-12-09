@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-site-domain/
 *.zip
 .DS_Store
 .dev-profile/
+.idea/

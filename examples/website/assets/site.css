@@ -1,0 +1,546 @@
+/* A website served from the Autonomi Network, in the Autonomi brand. Method,
+   the brand's display face, is licensed for Autonomi's own sites only, so it
+   is used only where installed; Inter and IBM Plex Mono are bundled under the
+   SIL Open Font License (fonts/). Every URL here is relative, so the site
+   works from any address. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --ink: #232a59;
+  --ink-soft: rgba(35, 42, 89, 0.78);
+  --signal: #e91337;
+  --live: #97ffa0;
+  --paper: #ffffff;
+  --masthead: #cfecfb;
+  --hero: #f7fcff;
+  --rule: rgba(35, 42, 89, 0.15);
+  --ink-faint: rgba(35, 42, 89, 0.5);
+  --mint: #97ffe7;
+  --page: #ebeff5;
+  --shadow: 0 6px 5px rgba(0, 0, 0, 0.04), 0 1px 10px rgba(0, 0, 0, 0.04), 0 2px 4px rgba(0, 0, 0, 0.04);
+  --radius: 10px;
+
+  --display: "Method", "Inter", system-ui, sans-serif;
+  --sans: "Inter", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --gutter: clamp(1.1rem, 0.6rem + 2.2vw, 3rem);
+  --width: 64rem;
+
+  color-scheme: light only;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: linear-gradient(var(--masthead), var(--hero) 380px) no-repeat, var(--hero);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.6;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+pre {
+  margin: 0;
+}
+
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 0.88em;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.label,
+.masthead nav,
+.address {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Masthead */
+
+.masthead {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  max-width: calc(var(--width) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 1.4rem var(--gutter);
+}
+
+.masthead img {
+  display: block;
+}
+
+.masthead nav {
+  display: flex;
+  gap: 1.5rem;
+  margin-left: auto;
+}
+
+.masthead nav a {
+  text-decoration: none;
+}
+
+.masthead nav a[aria-current="page"] {
+  text-decoration: underline;
+}
+
+main,
+.footer {
+  max-width: calc(var(--width) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* Hero */
+
+.hero {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  padding: clamp(2.5rem, 7vw, 5rem) 0 clamp(2rem, 5vw, 3rem);
+}
+
+.label {
+  color: var(--ink-soft);
+  letter-spacing: 0.14em;
+}
+
+h1 {
+  font-family: var(--sans);
+  font-size: clamp(2.3rem, 1.3rem + 4vw, 3.75rem);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  color: var(--signal);
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 38rem;
+  font-size: 1.125rem;
+  line-height: 1.55;
+}
+
+.address {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  justify-self: start;
+  padding: 0.6rem 0.85rem;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  letter-spacing: 0.08em;
+}
+
+.address::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 35%, transparent);
+}
+
+/* Showcase */
+
+.showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-areas:
+    "photo stack"
+    "video video";
+  gap: 20px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+
+.panel {
+  overflow: clip;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+.panel-video {
+  grid-area: video;
+}
+
+.panel-photo {
+  grid-area: photo;
+}
+
+.stack {
+  grid-area: stack;
+  display: grid;
+  gap: 20px;
+}
+
+.panel-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 40px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-soft);
+}
+
+.panel-format {
+  color: var(--ink-faint);
+}
+
+.panel-body {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px 18px;
+}
+
+.panel-body h2 {
+  font-size: 1.125rem;
+}
+
+.panel-body p {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* The extension plays the video in a frame that takes this class. */
+.player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  background: #04092b;
+}
+
+.photo-frame {
+  background: var(--page);
+}
+
+.photo-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 680px;
+  object-fit: cover;
+}
+
+audio {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.document {
+  display: block;
+  width: 100%;
+  height: 200px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.files {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.files a {
+  display: grid;
+  gap: 6px;
+  padding: 12px 18px;
+  text-decoration: none;
+  transition: background-color 140ms ease;
+}
+
+.files a:hover {
+  background: color-mix(in srgb, var(--mint) 35%, transparent);
+}
+
+.file-name {
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.files a:hover .file-name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.file-meta {
+  color: var(--ink-faint);
+  letter-spacing: 0.08em;
+}
+
+/* Cards */
+
+/* The script example. Its "off" notice is what the page shows until
+   assets/site.js runs; the script swaps it for the live panel. */
+.script-demo {
+  margin-bottom: 20px;
+}
+
+.script-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.state-light {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+
+.script-demo[data-scripts="on"] .state-light {
+  background: #03b312;
+}
+
+.script-demo .panel-body {
+  gap: 12px;
+}
+
+.script-off {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--masthead);
+  border-radius: 6px;
+  background: var(--hero);
+}
+
+.script-off[hidden] {
+  display: none;
+}
+
+.script-off p {
+  margin: 0;
+}
+
+.script-off-title {
+  font-weight: 700;
+}
+
+.script-on {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.script-on[hidden] {
+  display: none;
+}
+
+.script-on p {
+  margin: 0;
+}
+
+.readout {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 20px;
+  width: 100%;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: var(--hero);
+}
+
+.readout dt {
+  color: var(--ink-soft);
+}
+
+.readout dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.script-on button {
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.script-on button:hover {
+  background: var(--mint);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  padding-bottom: clamp(2.5rem, 6vw, 4rem);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 22px 22px 24px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+.card .label {
+  color: var(--signal);
+}
+
+.card h2 {
+  font-size: 1.25rem;
+}
+
+.card p {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* Guide */
+
+.prose {
+  display: grid;
+  gap: 1.1rem;
+  max-width: 44rem;
+  font-size: 1.0625rem;
+  padding-bottom: clamp(2.5rem, 6vw, 4rem);
+}
+
+.prose h2 {
+  margin-top: 1rem;
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.75rem);
+}
+
+.prose ol {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.25rem;
+}
+
+pre code {
+  font-size: inherit;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--hero);
+  line-height: 1.55;
+}
+
+/* Footer */
+
+.footer {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.footer img {
+  flex: none;
+}
+
+@media (max-width: 860px) {
+  .showcase {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "photo"
+      "stack"
+      "video";
+  }
+
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .readout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .readout dd {
+    margin-bottom: 8px;
+  }
+
+
+  .masthead {
+    flex-wrap: wrap;
+  }
+}

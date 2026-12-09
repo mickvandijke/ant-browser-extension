@@ -1,4 +1,5 @@
 import type { AntSource } from "./link.js";
+import type { SiteResolution } from "./site.js";
 
 /**
  * Messages between extension contexts. The extension opts into structured-clone
@@ -82,6 +83,12 @@ export type HostRequest =
   | { readonly type: "connect" }
   | { readonly type: "configure"; readonly config: HostConfig }
   | { readonly type: "describe"; readonly link: string }
+  /**
+   * Resolve a path inside the website at a file link,
+   * or learn that the file is not a website. Fetches the file's first bytes,
+   * and the whole file when it is a manifest small enough to be a website.
+   */
+  | { readonly type: "site"; readonly link: string; readonly path: string }
   | {
       readonly type: "open";
       readonly source: AntSource;
@@ -127,6 +134,7 @@ export interface ResponseMap {
   connect: HostStatus;
   configure: HostStatus;
   describe: LinkDescription;
+  site: SiteResolution;
   open: FileInfo;
   read: Uint8Array;
   "open-link": null;

@@ -1,0 +1,101 @@
+import { ANT_LINK_PREFIX, STREAM_PATH_PREFIX } from "./constants.js";
+import { parseSiteBody, parseSource, streamPath } from "./link.js";
+
+/**
+ * Websites. A website is a `.ant` manifest with an index page at its root;
+ * uploaded as a public file, its address opens as the site. Its pages are
+ * served at `/ant/<address>/<path>`, so the relative links between them work
+ * as they do on any web server.
+ *
+ * This is how the extension reads a manifest, as a web server reads a folder.
+ * Nothing in the manifest says it is a website, and the ant CLI and client
+ * know no websites.
+ */
+
+/**
+ * The names of an index page, the preferred one first. One at a manifest's
+ * root makes the manifest a website, and one in a directory is that
+ * directory's page.
+ */
+export const SITE_INDEX_NAMES: readonly string[] = ["index.html", "index.htm"];
+
+/** How a path inside a website resolves. */
+export type SitePathResolution =
+  /** Serve the entry with this name. */
+  | { readonly kind: "entry"; readonly entry: string }
+  /** Send the browser to this path instead, so relative links resolve from the right directory. */
+  | { readonly kind: "redirect"; readonly path: string }
+  | { readonly kind: "missing" };
+
+/** What a site request resolves to; `not-site` when the address is an ordinary file. */
+export type SiteResolution = SitePathResolution | { readonly kind: "not-site" };
+
+const DIRECTORY_SEPARATOR = "/";
+
+/**
+ * The index page of a directory among a manifest's entry names: `directory`
+ * is empty for the root, and otherwise ends in a slash. A manifest is a
+ * website exactly when its root has one.
+ */
+export function siteIndexOf(names: ReadonlySet<string>, directory = ""): string | undefined {
+  return SITE_INDEX_NAMES.map((name) => directory + name).find((entry) => names.has(entry));
+}
+
+/**
+ * Resolve `path` (decoded, without a leading slash; empty for the site's
+ * root) against a website's entry names. A directory serves its index page;
+ * a directory named without its trailing slash is redirected to it, as web
+ * servers do.
+ */
+export function resolveSitePath(names: ReadonlySet<string>, path: string): SitePathResolution {
+  if (path === "" || path.endsWith(DIRECTORY_SEPARATOR)) {
+    const entry = siteIndexOf(names, path);
+    return entry === undefined ? { kind: "missing" } : { kind: "entry", entry };
+  }
+  if (names.has(path)) return { kind: "entry", entry: path };
+  if (siteIndexOf(names, path + DIRECTORY_SEPARATOR) !== undefined) return { kind: "redirect", path: path + DIRECTORY_SEPARATOR };
+  return { kind: "missing" };
+}
+
+/** Extension-relative URL of a path inside the website at `address`. */
+export function sitePath(address: string, path: string): string {
+  return `${STREAM_PATH_PREFIX}${address}/${path.split(DIRECTORY_SEPARATOR).map(encodeURIComponent).join(DIRECTORY_SEPARATOR)}`;
+}
+
+/** Attributes whose URL values a website page may use to link or embed. */
+const LINK_ATTRIBUTE = /(\s(?:href|src|poster|data|action)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/giu;
+/** A stylesheet's `url(/…)` or `@import "/…"`, written from the site's root. */
+const ROOT_STYLE_URL = /(url\(\s*["']?|@import\s+["'])\/(?!\/)/giu;
+
+/**
+ * Make a website page's links work from where the extension serves it. A
+ * link written from the site's root, such as `/style.css`, would name a path
+ * of the extension, so it is moved under the site's own path; `ant://` links
+ * and embeds are pointed at the extension, since a page runs no script that
+ * could. Relative links need nothing: the page is served under its own path.
+ * Inline styles and `<style>` blocks get the stylesheet treatment.
+ */
+export function rewriteSitePage(html: string, address: string): string {
+  const linked = html.replace(LINK_ATTRIBUTE, (match, prefix: string, double?: string, single?: string, bare?: string) => {
+    const value = double ?? single ?? bare ?? "";
+    const target = siteLinkTarget(value, address);
+    if (target === undefined) return match;
+    const quote = single !== undefined ? "'" : '"';
+    return `${prefix}${quote}${target}${quote}`;
+  });
+  return rewriteSiteStylesheet(linked, address);
+}
+
+/** Move a website stylesheet's root-relative URLs under the site's own path. */
+export function rewriteSiteStylesheet(css: string, address: string): string {
+  return css.replace(ROOT_STYLE_URL, `$1${STREAM_PATH_PREFIX}${address}/`);
+}
+
+function siteLinkTarget(value: string, address: string): string | undefined {
+  if (value.startsWith("/") && !value.startsWith("//")) return `${STREAM_PATH_PREFIX}${address}${value}`;
+  if (!/^ant:\/\//iu.test(value)) return undefined;
+  const site = parseSiteBody(value.slice(ANT_LINK_PREFIX.length));
+  if (site) return `${STREAM_PATH_PREFIX}${site.address}/${site.path}`;
+  const source = parseSource(value);
+  return source ? streamPath(source) : undefined;
+}

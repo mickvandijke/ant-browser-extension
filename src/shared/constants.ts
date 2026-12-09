@@ -50,6 +50,22 @@ export const CLIENT_IDLE_MS = 10 * 60_000;
 /** A client that stays connected and lost its connection, or failed to connect, tries again this often. */
 export const RECONNECT_INTERVAL_MS = 60_000;
 
+/** The bytes every `.ant` manifest starts with (ant-client ADR-0006). */
+export const MANIFEST_MAGIC: readonly number[] = [0xc1, 0x41, 0x4e, 0x54];
+
+/**
+ * Largest manifest read as a website. The whole manifest is read to decide
+ * what an address is, so this bounds that read; a larger file is shown as
+ * the file it is.
+ */
+export const MAX_SITE_MANIFEST_BYTES = 16 * MEBIBYTE;
+
+/** Websites kept decoded, so moving between their pages does not fetch the manifest again. */
+export const MAX_CACHED_SITES = 16;
+
+/** Website pages up to this size have their `ant://` links made to work; larger ones are served as they are. */
+export const MAX_REWRITTEN_PAGE_BYTES = 4 * MEBIBYTE;
+
 /** Parallel range reads used when a page resource is fetched whole. */
 export const EMBED_READ_CONCURRENCY = 3;
 

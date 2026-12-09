@@ -1,8 +1,21 @@
-import { ANT_LINK_PREFIX, BLOCK_TIMEOUT_MS, STREAM_BLOCK_BYTES, STREAM_PATH_PREFIX, VIEWER_PAGE } from "../shared/constants.js";
+import {
+  ANT_LINK_PREFIX,
+  BLOCK_TIMEOUT_MS,
+  MAX_REWRITTEN_PAGE_BYTES,
+  PLAYER_PAGE,
+  STREAM_BLOCK_BYTES,
+  STREAM_PATH_PREFIX,
+  VIEWER_PAGE,
+} from "../shared/constants.js";
 import { displayFileName, isActiveDocumentType, isTextual, previewKind } from "../shared/content-type.js";
-import { parseStreamUrl, viewerPath, type AntSource } from "../shared/link.js";
+import { parseStreamUrl, viewerPath, type AntSource, type StreamRequest } from "../shared/link.js";
+import { rewriteSitePage, rewriteSiteStylesheet, sitePath } from "../shared/site.js";
+import { addScriptsNotice, pageHasScripts, SITE_SCRIPTS_SETTINGS_ID } from "../shared/site-notice.js";
+import { loadSettings } from "../shared/settings.js";
 import { parseRange } from "../shared/range.js";
+import type { FileInfo } from "../shared/protocol.js";
 import { askHost } from "./offscreen.js";
+import { sandboxUrlOf, siteDomainUrl } from "./site-relay.js";
 
 /** Request destinations that execute what they load. Network content never runs as extension code. */
 const EXECUTABLE_DESTINATIONS = new Set<string>([
@@ -15,8 +28,18 @@ const EXECUTABLE_DESTINATIONS = new Set<string>([
   "xslt",
 ]);
 
+/** Destinations that render a response as a document inside another page. */
+const FRAME_DESTINATIONS = new Set<string>(["iframe", "frame", "object", "embed", "fencedframe"]);
+
 /** Destinations that render a response as a document. */
-const DOCUMENT_DESTINATIONS = new Set<string>(["document", "iframe", "frame", "object", "embed", "fencedframe"]);
+const DOCUMENT_DESTINATIONS = new Set<string>(["document", ...FRAME_DESTINATIONS]);
+
+/**
+ * The extension pages other pages may frame: those any web page can already
+ * load. The player stands in for `<video src="ant://…">`, and the viewer lists
+ * a manifest of several files that a frame opens.
+ */
+const FRAMEABLE_PAGES = new Set<string>([`/${PLAYER_PAGE}`, `/${VIEWER_PAGE}`]);
 
 /**
  * Applied to streamed responses. Documents made from network content get an
@@ -36,6 +59,30 @@ const SANDBOX_POLICY = "sandbox; default-src 'none'; img-src 'self' data: blob:;
  */
 const MEDIA_POLICY = "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'";
 
+/**
+ * Applied to the HTML pages of a website. A page loads
+ * its stylesheets, images, fonts and media from the extension, which serves
+ * them from the site, so it keeps the extension's origin instead of a
+ * sandbox, whose opaque origin would bypass this service worker. It runs no
+ * script, embeds no plugin, form or worker, and loads nothing from elsewhere,
+ * so it cannot reach extension APIs or tell anyone what is being read. Its
+ * frames may show only network content, which is itself served sandboxed or
+ * under this policy. Chromium does not hold `chrome-extension:` frames to a
+ * page's `frame-src`, so `handleStreamFetch` refuses the extension's own
+ * pages to any frame itself.
+ */
+const SITE_PAGE_POLICY =
+  "default-src 'none'; script-src 'none'; object-src 'none'; worker-src 'none'; " +
+  `frame-src ${self.location.origin}${STREAM_PATH_PREFIX}; ` +
+  "form-action 'none'; base-uri 'none'; img-src 'self' data:; media-src 'self'; font-src 'self' data:; " +
+  "style-src 'self' 'unsafe-inline'";
+
+/** Website responses name their page only to the site itself; elsewhere they send no referrer. */
+const SITE_REFERRER_POLICY = "same-origin";
+
+const HTML_TYPE = "text/html";
+const CSS_TYPE = "text/css";
+
 function contentSecurityPolicy(contentType: string): string | undefined {
   if (contentType === "application/pdf") return undefined;
   const kind = previewKind(contentType);
@@ -51,7 +98,15 @@ function contentSecurityPolicy(contentType: string): string | undefined {
  */
 export function handleStreamFetch(request: Request, page?: string): Promise<Response> | undefined {
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !url.pathname.startsWith(STREAM_PATH_PREFIX)) return undefined;
+  if (url.origin !== self.location.origin) return undefined;
+  if (!url.pathname.startsWith(STREAM_PATH_PREFIX)) {
+    // A website page shares the extension's origin, so it could otherwise
+    // frame the popup or the network host and overlay or disturb them.
+    if (FRAME_DESTINATIONS.has(request.destination) && !FRAMEABLE_PAGES.has(url.pathname)) {
+      return Promise.resolve(textResponse(403, "Extension pages cannot be framed"));
+    }
+    return undefined;
+  }
   const parsed = parseStreamUrl(url);
   if (!parsed) {
     // Opened as a page, the viewer explains what is wrong with the link.
@@ -60,24 +115,65 @@ export function handleStreamFetch(request: Request, page?: string): Promise<Resp
     }
     return Promise.resolve(textResponse(400, "Not an Autonomi link"));
   }
-  return route(request, parsed.source, parsed.download, page).catch((error: unknown) =>
+  return answer(request, parsed, page);
+}
+
+function answer(request: Request, parsed: StreamRequest, page?: string): Promise<Response> {
+  return route(request, parsed, page).catch((error: unknown) =>
     textResponse(502, `Could not load ${parsed.source.link}\n\n${error instanceof Error ? error.message : String(error)}`),
   );
 }
 
 /**
  * Opened as a page, a link to one file is the file itself, which the browser
- * shows or downloads as it would any other. A manifest of several files has
- * no single file to show, so it goes to the viewer's list instead.
+ * shows or downloads as it would any other, unless the file is a website,
+ * which opens at its root. A manifest of several files has no single file to
+ * show, so it goes to the viewer's list instead.
  */
-async function route(request: Request, source: AntSource, download: boolean, page?: string): Promise<Response> {
+async function route(request: Request, { source, download, site }: StreamRequest, page?: string): Promise<Response> {
+  if (site !== undefined) return routeSite(request, source, site, download, page);
   if (request.mode === "navigate" && !download && source.entry === undefined) {
     const description = await askHost({ type: "describe", link: source.link });
     if (description.kind === "manifest" && description.entries.length !== 1) {
       return Response.redirect(chrome.runtime.getURL(viewerPath(source)), 302);
     }
+    if (description.kind === "file" && (await askHost({ type: "site", link: source.link, path: "" })).kind !== "not-site") {
+      return Response.redirect(chrome.runtime.getURL(sitePath(addressOf(source), "")), 302);
+    }
   }
   return serve(request, source, download, page);
+}
+
+/** Serve a path inside the website at a file link. */
+async function routeSite(request: Request, source: AntSource, path: string, download: boolean, page?: string): Promise<Response> {
+  const address = addressOf(source);
+  const resolution = await askHost({ type: "site", link: source.link, path });
+  if (resolution.kind === "entry" || resolution.kind === "redirect") {
+    // Set to open in the sandbox, the page goes to its own origin on the site domain, where its scripts run.
+    const onSiteDomain = await siteDomainUrl(request, address, path, download);
+    if (onSiteDomain) return Response.redirect(onSiteDomain, 302);
+  }
+  switch (resolution.kind) {
+    case "not-site":
+      // A typed link often ends in a slash; the file is still the file.
+      return path === "" ? serve(request, source, download, page) : textResponse(404, `${source.link} is a file, not a website`);
+    case "missing":
+      return textResponse(404, `The website ${source.link} has no page ${path}`, true);
+    case "redirect":
+      return Response.redirect(chrome.runtime.getURL(sitePath(address, resolution.path)), 302);
+    case "entry": {
+      // Shown under its own path, so the browser resolves the page's relative links from its directory.
+      const canonical = sitePath(address, path);
+      if (request.mode === "navigate" && new URL(request.url).pathname !== canonical) {
+        return Response.redirect(chrome.runtime.getURL(canonical), 302);
+      }
+      return serve(request, { link: source.link, entry: resolution.entry }, download, page, true);
+    }
+  }
+}
+
+function addressOf(source: AntSource): string {
+  return source.link.slice(ANT_LINK_PREFIX.length);
 }
 
 function viewerUrl(encodedBody: string): string {
@@ -90,7 +186,7 @@ function viewerUrl(encodedBody: string): string {
   return chrome.runtime.getURL(`/${VIEWER_PAGE}#${ANT_LINK_PREFIX}${body}`);
 }
 
-async function serve(request: Request, source: AntSource, download: boolean, page?: string): Promise<Response> {
+async function serve(request: Request, source: AntSource, download: boolean, page?: string, inSite = false): Promise<Response> {
   if (EXECUTABLE_DESTINATIONS.has(request.destination)) {
     return textResponse(403, "Autonomi content is never executed as extension code");
   }
@@ -107,10 +203,16 @@ async function serve(request: Request, source: AntSource, download: boolean, pag
     });
   }
   const isDocument = request.mode === "navigate" || DOCUMENT_DESTINATIONS.has(request.destination);
+  // A website's HTML is shown as a page, under a policy that runs nothing.
+  const sitePage = inSite && !download && isDocument && baseType(info.contentType) === HTML_TYPE;
+  const siteStylesheet = inSite && !download && !isDocument && baseType(info.contentType) === CSS_TYPE;
+  if ((sitePage || siteStylesheet) && info.size <= MAX_REWRITTEN_PAGE_BYTES) {
+    return siteTextResponse(request, source, info, sitePage);
+  }
   // Opened as a page, text is shown as text: active types must not run, and
   // the browser would download other text types, such as Markdown, instead.
   const contentType =
-    isDocument && (isActiveDocumentType(info.contentType) || isTextual(info.contentType))
+    !sitePage && isDocument && (isActiveDocumentType(info.contentType) || isTextual(info.contentType))
       ? "text/plain; charset=utf-8"
       : info.contentType;
   const length = range.end - range.start + 1;
@@ -122,13 +224,77 @@ async function serve(request: Request, source: AntSource, download: boolean, pag
     "Content-Type": contentType,
     "X-Content-Type-Options": "nosniff",
   });
-  const policy = contentSecurityPolicy(contentType);
+  const policy = sitePage ? SITE_PAGE_POLICY : contentSecurityPolicy(contentType);
   if (policy) headers.set("Content-Security-Policy", policy);
+  if (inSite) headers.set("Referrer-Policy", SITE_REFERRER_POLICY);
   if (range.partial) headers.set("Content-Range", `bytes ${range.start}-${range.end}/${info.size}`);
   const status = range.partial ? 206 : 200;
   if (request.method === "HEAD" || length === 0) return new Response(null, { status, headers });
   // A download is a bulk transfer; it waits behind page resources and players.
   return new Response(rangeStream(source, range.start, range.end, download), { status, headers });
+}
+
+/**
+ * A website page or stylesheet, whole, with its links made to work from
+ * where the extension serves it (see `rewriteSitePage`). The rewrite works on
+ * the bytes as Latin-1 text, so a file in any encoding keeps every byte it
+ * does not rewrite.
+ */
+async function siteTextResponse(request: Request, source: AntSource, info: FileInfo, isPage: boolean): Promise<Response> {
+  const address = addressOf(source);
+  const text = latin1Text(await readWhole(source, info.size));
+  let rewritten = isPage ? rewriteSitePage(text, address) : rewriteSiteStylesheet(text, address);
+  // A page opened in a tab says when it has scripts that are not running; a
+  // page in a frame is part of another page, which is told for itself.
+  if (isPage && request.destination === "document" && pageHasScripts(text)) {
+    const settings = await loadSettings();
+    const sandboxUrl = sandboxUrlOf(settings, address, request.url);
+    rewritten = addScriptsNotice(rewritten, {
+      ...(sandboxUrl ? { sandboxUrl } : {}),
+      settingsUrl: `${chrome.runtime.getURL("popup.html")}#${SITE_SCRIPTS_SETTINGS_ID}`,
+    });
+  }
+  const body = latin1Bytes(rewritten);
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+    "Content-Length": String(body.byteLength),
+    "Content-Type": info.contentType,
+    "Referrer-Policy": SITE_REFERRER_POLICY,
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (isPage) headers.set("Content-Security-Policy", SITE_PAGE_POLICY);
+  return new Response(request.method === "HEAD" ? null : body, { status: 200, headers });
+}
+
+async function readWhole(source: AntSource, size: number): Promise<Uint8Array> {
+  const bytes = new Uint8Array(size);
+  for (let offset = 0; offset < size; offset += STREAM_BLOCK_BYTES) {
+    const length = Math.min(STREAM_BLOCK_BYTES, size - offset);
+    bytes.set(await withTimeout(askHost({ type: "read", source, start: offset, length }), BLOCK_TIMEOUT_MS), offset);
+  }
+  return bytes;
+}
+
+/** Characters taken from bytes one to one, in arguments small enough for any engine. */
+const LATIN1_SLICE = 0x8000;
+
+function latin1Text(bytes: Uint8Array): string {
+  let text = "";
+  for (let offset = 0; offset < bytes.length; offset += LATIN1_SLICE) {
+    text += String.fromCharCode(...bytes.subarray(offset, offset + LATIN1_SLICE));
+  }
+  return text;
+}
+
+function latin1Bytes(text: string): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
+  return bytes;
+}
+
+/** A media type without its parameters, such as `text/html` from `text/html; charset=utf-8`. */
+function baseType(contentType: string): string {
+  return contentType.split(";", 1)[0]!.trim().toLowerCase();
 }
 
 function rangeStream(source: AntSource, start: number, end: number, background: boolean): ReadableStream<Uint8Array> {
@@ -176,13 +342,14 @@ function withTimeout<Value>(promise: Promise<Value>, milliseconds: number): Prom
   });
 }
 
-function textResponse(status: number, body: string): Response {
+function textResponse(status: number, body: string, inSite = false): Response {
   return new Response(body, {
     status,
     headers: {
       "Cache-Control": "no-store",
       "Content-Type": "text/plain; charset=utf-8",
       "Content-Security-Policy": SANDBOX_POLICY,
+      ...(inSite ? { "Referrer-Policy": SITE_REFERRER_POLICY } : {}),
     },
   });
 }

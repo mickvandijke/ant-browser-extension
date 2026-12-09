@@ -17,6 +17,7 @@ export interface AntSource {
 }
 
 const HEX_PATTERN = /^[0-9a-f]+$/iu;
+const SITE_BODY_PATTERN = new RegExp(`^([0-9a-f]{${ADDRESS_HEX_LENGTH}})/(.*)$`, "iu");
 const ANT_SCHEME_PATTERN = /^ant:\/\//iu;
 const ENCODED_ANT_SCHEME_PATTERN = /^ant%3a(?:%2f|\/){2}/iu;
 const WHITESPACE_PATTERN = /\s/u;
@@ -117,6 +118,11 @@ export function streamPath(source: AntSource, options: StreamUrlOptions = {}): s
 export interface StreamRequest {
   readonly source: AntSource;
   readonly download: boolean;
+  /**
+   * Set for `/ant/<address>/<path>`: the decoded path inside the website at
+   * the address, empty for its root.
+   */
+  readonly site?: string;
 }
 
 /** Read the source back out of a stream URL; `undefined` if it is not one. */
@@ -124,6 +130,10 @@ export function parseStreamUrl(url: URL): StreamRequest | undefined {
   if (!url.pathname.startsWith(STREAM_PATH_PREFIX)) return undefined;
   const body = safeDecode(url.pathname.slice(STREAM_PATH_PREFIX.length));
   if (!body) return undefined;
+  const site = parseSiteBody(body);
+  if (site) {
+    return { source: { link: ANT_LINK_PREFIX + site.address }, download: url.searchParams.get("download") === "1", site: site.path };
+  }
   const parsed = parseSource(ANT_LINK_PREFIX + body);
   if (!parsed) return undefined;
   // The entry arrives as a query parameter, or, from a typed link, as its fragment.
@@ -132,6 +142,14 @@ export function parseStreamUrl(url: URL): StreamRequest | undefined {
     source: entry === undefined ? { link: parsed.link } : { link: parsed.link, entry },
     download: url.searchParams.get("download") === "1",
   };
+}
+
+/**
+ * A link body naming a path inside a website, `<address>/<path>`. The path is empty for the site's root.
+ */
+export function parseSiteBody(body: string): { readonly address: string; readonly path: string } | undefined {
+  const match = SITE_BODY_PATTERN.exec(body);
+  return match ? { address: match[1]!, path: match[2]! } : undefined;
 }
 
 /** Extension-relative URL of the viewer page for a source. */

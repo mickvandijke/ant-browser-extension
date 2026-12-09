@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Publish a site · A website on Autonomi</title>
+  <meta name="theme-color" content="#cfecfb">
+  <link rel="icon" href="/assets/autonomi-mark.svg" type="image/svg+xml">
+  <!-- A root-relative link: it resolves from the site's root, not this folder. -->
+  <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+  <header class="masthead">
+    <a href="../" aria-label="Home"><img src="../assets/autonomi-logo.svg" width="148" height="24" alt="Autonomi"></a>
+    <nav aria-label="Site">
+      <a href="../">Home</a>
+      <a href="./" aria-current="page">Publish a site</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <span class="label">Guide</span>
+      <h1 id="headline">Publish a static site in two commands.</h1>
+    </section>
+
+    <article class="prose">
+      <p>
+        A website is a folder of HTML, stylesheets, images and fonts that link to each other by
+        relative path, with an <code>index.html</code> at its top. Static site generators produce
+        exactly this.
+      </p>
+
+      <h2>1. Upload the files and write the manifest</h2>
+      <pre><code>ant manifest create ./site --public</code></pre>
+      <p>
+        Nothing marks the manifest as a site. The extension opens it as one because its top has
+        an <code>index.html</code> (or an <code>index.htm</code>), the first page of the site.
+      </p>
+
+      <h2>2. Upload the manifest</h2>
+      <pre><code>ant file upload site.ant --public</code></pre>
+      <p>
+        The address it prints is your site's address. Anyone with the Autonomi extension opens it
+        by typing <code>ant://</code> and that address into the address bar.
+      </p>
+
+      <h2>What works</h2>
+      <ol>
+        <li>Relative links, and links from the site's root such as <code>/assets/site.css</code>.</li>
+        <li>Folders: <code>guide/</code> shows <code>guide/index.html</code>.</li>
+        <li>Stylesheets, images, fonts, audio and video, all from the site itself.</li>
+        <li><code>ant://</code> links to other files and sites on the network.</li>
+      </ol>
+      <p>
+        Scripts run when the extension opens the site on an address of its own, which its
+        <b>Website scripts</b> setting turns on; the <a href="../">home page</a> shows one running.
+        Shown inside the extension, pages are static and no script runs.
+      </p>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <img src="../assets/autonomi-mark.svg" width="28" height="28" alt="">
+    <p>This page is <code>guide/index.html</code> in the same manifest as the <a href="../">home page</a>.</p>
+  </footer>
+</body>
+</html>

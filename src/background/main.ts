@@ -4,6 +4,7 @@ import type { BackgroundRequest, TabDisposition } from "../shared/protocol.js";
 import { searchRedirectRule, SEARCH_REDIRECT_RULE_ID } from "../shared/search-redirect.js";
 import { loadSettings, onSettingsChanged } from "../shared/settings.js";
 import { askHost, configureHost, ensureOffscreenDocument, hasOffscreenDocument } from "./offscreen.js";
+import { serveSiteRelay } from "./site-relay.js";
 import { handleStreamFetch } from "./stream.js";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -21,6 +22,8 @@ self.addEventListener("fetch", (event) => {
   const response = handleStreamFetch(event.request, event.clientId || event.resultingClientId || undefined);
   if (response) event.respondWith(response);
 });
+
+serveSiteRelay();
 
 serveRequests<BackgroundRequest>("background", async (request, sender) => {
   if (request.type === "open-link") {

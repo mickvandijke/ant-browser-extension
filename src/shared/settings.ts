@@ -1,3 +1,5 @@
+import { DEFAULT_SITE_DOMAIN, formatSiteDomain, parseSiteDomain, type SiteDomain } from "./site-domain.js";
+
 const MEBIBYTE = 1024 * 1024;
 
 export interface Settings {
@@ -13,6 +15,18 @@ export interface Settings {
    * take seconds longer than they do a few seconds later.
    */
   readonly stayConnected: boolean;
+  /**
+   * Let websites run their scripts in the sandbox: on their own subdomain of
+   * the site domain. Off, websites are only static pages inside the extension.
+   */
+  readonly siteScripts: boolean;
+  /**
+   * Open a website in the sandbox straight away. Off, a website opens as a
+   * static page, which offers a link to the sandbox when the page has scripts.
+   */
+  readonly siteAutoOpen: boolean;
+  /** A site domain to use in place of the built-in one, such as `localhost:8791` for a local one; empty for the built-in one. See `site-domain.ts`. */
+  readonly siteDomain: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -20,6 +34,9 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   maxPageResourceBytes: 256 * MEBIBYTE,
   bootstrapMultiaddr: "",
   stayConnected: true,
+  siteScripts: true,
+  siteAutoOpen: false,
+  siteDomain: "",
 });
 
 export const MIN_PAGE_RESOURCE_BYTES = MEBIBYTE;
@@ -57,5 +74,25 @@ export function normalizeSettings(value: Partial<Settings> | undefined): Setting
     bootstrapMultiaddr:
       typeof value?.bootstrapMultiaddr === "string" ? value.bootstrapMultiaddr.trim() : DEFAULT_SETTINGS.bootstrapMultiaddr,
     stayConnected: typeof value?.stayConnected === "boolean" ? value.stayConnected : DEFAULT_SETTINGS.stayConnected,
+    siteScripts: typeof value?.siteScripts === "boolean" ? value.siteScripts : DEFAULT_SETTINGS.siteScripts,
+    siteAutoOpen: typeof value?.siteAutoOpen === "boolean" ? value.siteAutoOpen : DEFAULT_SETTINGS.siteAutoOpen,
+    siteDomain: normalizeSiteDomain(value?.siteDomain),
   };
+}
+
+function normalizeSiteDomain(value: unknown): string {
+  const domain = typeof value === "string" ? parseSiteDomain(value) : undefined;
+  return domain ? formatSiteDomain(domain) : DEFAULT_SETTINGS.siteDomain;
+}
+
+const BUILT_IN_SITE_DOMAIN: SiteDomain = { scheme: "https", host: DEFAULT_SITE_DOMAIN };
+
+/** The site domain of the sandbox: the one set, or the built-in one. */
+export function siteDomainOf(settings: Settings): SiteDomain {
+  return parseSiteDomain(settings.siteDomain) ?? BUILT_IN_SITE_DOMAIN;
+}
+
+/** The site domain websites run their scripts on: the sandbox, when it is in use. */
+export function activeSiteDomain(settings: Settings): SiteDomain | undefined {
+  return settings.siteScripts ? siteDomainOf(settings) : undefined;
 }

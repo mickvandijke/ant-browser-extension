@@ -11,6 +11,10 @@ it fetches.
   `ant` keyword (`ant`, space, then the address). The file opens as any other
   file would: images, video, audio, PDFs, and text in the browser's own viewer
   and player; anything else as a download.
+- **Websites:** an address that holds a manifest with an `index.html` at its
+  top opens as the site, with its pages, stylesheets, fonts, images and media
+  served from the network. A site's scripts run in a sandbox, on an address
+  of the site's own.
 - **Web pages:** `<img src="ant://…">`, `<video>`, `<audio>`, `<source>`,
   `srcset`, `poster`, `<track>`, `<iframe>`, and icon or stylesheet `<link>`s
   load their content from the network. Clicking an `<a href="ant://…">` link
@@ -55,6 +59,106 @@ npm run example            # or only serve it at http://127.0.0.1:8080 (PORT to 
 Open it over HTTP rather than as a file: content scripts run on `file://` pages
 only after **Allow access to file URLs** is turned on for the extension.
 
+## Websites
+
+A website is a folder of pages, stylesheets, images and fonts with an
+`index.html` (or `index.htm`) at its top. Publish one with the ant CLI: upload
+its files and write their manifest, then upload the manifest as an ordinary
+public file.
+
+```bash
+ant manifest create ./site --public   # uploads the files and writes site.ant
+ant file upload site.ant --public     # prints the site's address
+```
+
+Nothing marks the manifest as a website, and the ant CLI and client know no
+websites. It is this extension that opens an address as a site, as a web
+server serves a folder: when the file there is a manifest whose top has an
+`index.html`, or else an `index.htm`.
+
+Opening `ant://<address>` then shows the site at
+`chrome-extension://<id>/ant/<address>/`, and each page at its own path below
+it, so links between pages work as they do on any web server:
+
+- Relative links, and links from the site's root such as `/style.css`.
+- A folder shows its index: `guide/` serves `guide/index.html` (or its
+  `index.htm`), and `guide` redirects there.
+- `ant://` links in a page open other files and sites, and `ant://` images and
+  media load.
+- Video and audio stream with seeking.
+- `ant://<address>/<path>` typed into the address bar opens that page.
+- A download of the address (`?download=1`) is the manifest file itself.
+
+Shown this way, sites are static. Their pages run no script and load nothing
+from outside the site and the network (see [Security model](#security-model)),
+so single-page applications do not work. A site runs its scripts when it opens
+in the script sandbox instead. A page that has scripts says so: the extension
+puts a message at its top, which can be closed. With the sandbox in use, the
+message has a link that opens the page there; otherwise it gives the steps to
+switch scripts on, with a link to the settings.
+
+### Websites that run scripts
+
+Experimental. A script runs with the powers of the address it is loaded from,
+and everything the extension serves has the extension's own address, so a
+site's scripts cannot run there. They run in the script sandbox instead: the
+website opens at `https://<address>.<site domain>/`, where the browser gives
+it an address of its own. Its scripts run as that site, and each site has
+separate storage. The address is written in base32, which fits in one
+subdomain label. The **site domain** is `autonomi-sandbox.com` unless the
+popup (Website scripts) names another.
+
+Two settings decide when a site opens there:
+
+- **Run website scripts** allows the sandbox. A website still opens as the
+  static page first, and the message at its top has an **Open in sandbox**
+  link when the page has scripts.
+- **Open sandbox automatically** (off at first) skips the static page: a
+  website opens in the sandbox straight away.
+
+The site domain serves the same two static files on every subdomain: a
+bootstrap page and a service worker ([`site-domain/`](site-domain/index.html),
+[`src/site-worker/`](src/site-worker/main.ts); `npm run build` writes both to
+`dist-site-domain/`). The worker answers every request for its site with files
+this extension fetches and verifies; they reach it through the extension's
+content script in the site's pages. Site content never passes through the
+domain.
+
+- Turn **Run website scripts** off and websites are only the static pages
+  above.
+- A site loads only itself: its pages fetch nothing from another server, and
+  no other website can frame it. That is not a seal against a site's own
+  scripts, which can still send the tab to another address or open a WebRTC
+  connection.
+- Nothing is asked of the site domain until a website opens in the sandbox.
+  From then on it sees the address of each website you open there, with the
+  path of the first page you open, on the first visit and when the browser
+  checks the worker for updates, and it could serve a different worker. Set
+  another domain only if you trust it.
+- Until the site domain is on the Public Suffix List, websites there are
+  separate origins of one site: their storage and files are apart, but a
+  script can set a cookie for the whole domain that the other websites, and
+  the domain, can read.
+
+The files `autonomi-sandbox.com` serves, and a script that serves the same
+sandbox on localhost, are in the
+[autonomi-sandbox](https://github.com/mickvandijke/autonomi-sandbox)
+repository. To try a worker built here, serve this repository's build with
+that script, set the site domain to `localhost:8791`, and use a site's **Open
+in sandbox** link:
+
+```bash
+npm run build
+node ../autonomi-sandbox/serve.mjs dist-site-domain   # every http://<address>.localhost:8791/ (PORT to change); lists each request it gets
+```
+
+[`examples/website/`](examples/website/index.html) is a small site in the
+Autonomi brand to publish and open this way. Like the gallery page, it shows a
+video, a photo, a sound and a document from mainnet through `ant://` links, and
+links a PDF, the video and a large download. Its script
+panel runs when the site opens in the sandbox; shown as a static page, the
+panel says that scripts are off.
+
 ## Link forms
 
 | Form | Meaning |
@@ -62,6 +166,7 @@ only after **Allow access to file URLs** is turned on for the extension.
 | `ant://<64 hex characters>` | A public file, by the address of its DataMap |
 | `ant://manifest/<base64url>` | A manifest of one or more files. Each file is a public address or an embedded DataMap, which is how a private file's DataMap bytes travel in a link |
 | `ant://manifest/…#<path>` | One file of a manifest, chosen by path or name |
+| `ant://<64 hex characters>/<path>` | A page of the website at that address |
 | `ant://<hex DataMap bytes>` | A raw DataMap written as hex. Longer than an address; supported for convenience. Prefer manifest links, which the ant CLI and SDK create (`ant manifest link`, `createManifest()`) |
 
 The SDK's core parses addresses and manifest links, so the extension accepts the
@@ -181,6 +286,40 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   script types are served as plain text when opened as documents, so they
   never reach those exceptions. Requests from script or worker destinations
   are refused.
+- A website's pages are a further exception to the sandbox: their stylesheets,
+  fonts, images and media are served by this extension, and a sandboxed page's
+  opaque origin would bypass it. They keep the extension's origin under a
+  policy that allows no script, plugin, form or worker, loads only from the
+  extension, and frames only network content. No page may frame the
+  extension's own pages except the player and the viewer, which any web page
+  can already load, and the settings and network host refuse to run in a
+  frame. Links that leave the site send no referrer. A file is
+  treated as a website only when its first bytes are the manifest header, it
+  is at most 16 MiB, and it decodes as a manifest with an `index.html` or
+  `index.htm` at its top. Nothing else about an address is read to decide.
+  Nothing in a manifest says it is a website, so a set of files that has such
+  a page opens as one; a download of the address is still the manifest file.
+- The one thing the extension adds to a website's static page is a notice
+  that its scripts are not running, on pages that have scripts and are opened
+  in a tab. It is plain HTML in a shadow root, with no script and nothing
+  loaded. Its links open the extension's settings in a new tab, with the
+  Website scripts group open and no setting changed, and, when the sandbox is
+  in use, the same page on the site domain.
+- In the sandbox, a website runs its scripts on the site's own origin on the
+  site domain, never on the extension's. Its pages have no extension API. Its
+  service worker reaches the extension only through the content script, which
+  answers two requests and nothing else: open a file of the site its origin
+  names, and read bytes of a file so opened. It has no way to ask for another
+  site's files, settings, or anything the extension stores. The worker's
+  responses carry a policy that loads only from the site.
+- The site domain is trusted, and the built-in one is `autonomi-sandbox.com`.
+  Whoever serves its bootstrap page and worker, which is its owner and the
+  host it runs on, runs code on every site subdomain: they could change what
+  a site shows and read what a site keeps in its storage, though they get no
+  more from the extension than the site's own public files. They also see
+  which site addresses are opened, in DNS, TLS and their request logs. None
+  of this starts until a website opens in the sandbox, which with the
+  settings as installed takes a click on **Open in sandbox**.
 - Settings can point the extension at a custom network through one bootstrap
   multiaddress. Use only an address from a source you trust: it pins the node's
   certificate and identity.
@@ -205,6 +344,13 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
 - A file opened by its address has no name, so the SDK names it
   `public-file-<address>.bin`; downloads replace `.bin` with the extension of
   the detected type. Manifest links carry the real name.
+- Websites shown inside the extension run no script. Site pages larger than
+  4 MiB are served without rewriting, so their root-relative and `ant://`
+  links do not work and they get no notice about their scripts.
+- On a site domain, a file stays open only while it is read, so a video that
+  was paused is looked up again when it resumes. With **Run website scripts**
+  off, a site link opened for the first time still loads the domain's
+  bootstrap page before it returns to the static page.
 - Manifest entries' recorded SHA-256 is not checked, because the extension
   reads through range readers. Records are still verified by the core.
 
@@ -243,10 +389,12 @@ src/
   viewer/      the link form, manifest file lists, and link errors
   popup/       network status and settings
   player/      streams a page's ant:// video inside an extension frame
-  shared/      link grammar, message protocol, ranges, content types, settings
+  site-worker/ the service worker the site domain serves for every website (not part of the extension)
+  shared/      link grammar, website paths, site domains, message protocol, ranges, content types, settings
+site-domain/   the bootstrap page the site domain serves on every subdomain
 static/        manifest, HTML/CSS, Autonomi icons, and bundled fonts
 scripts/       build, dev loop, browser launcher, example server, icon rendering, end-to-end test
-examples/      an example site built from ant:// resources
+examples/      a page built from ant:// resources (gallery/) and a static website to publish (website/)
 ```
 
 ## License

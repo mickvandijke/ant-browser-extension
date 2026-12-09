@@ -1,5 +1,7 @@
 import { formatBytes } from "../shared/format.js";
-import { parseSource, parseViewerHash, streamPath, type AntSource } from "../shared/link.js";
+import { ANT_LINK_PREFIX } from "../shared/constants.js";
+import { parseSiteBody, parseSource, parseViewerHash, streamPath, type AntSource } from "../shared/link.js";
+import { sitePath } from "../shared/site.js";
 import { askBackground } from "../shared/messaging.js";
 import type { LinkDescription } from "../shared/protocol.js";
 
@@ -48,6 +50,12 @@ async function show(source: AntSource | undefined): Promise<void> {
     return;
   }
   elements.input.value = decodeSafely(location.hash.slice(1));
+  // A page of a website: the service worker serves it, or says what is wrong.
+  const site = parseSiteBody(source.link.slice(ANT_LINK_PREFIX.length));
+  if (site) {
+    location.replace(sitePath(site.address, site.path));
+    return;
+  }
   try {
     const description = await askBackground({ type: "describe", link: source.link });
     if (description.kind === "manifest" && source.entry === undefined && description.entries.length !== 1) {

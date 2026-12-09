@@ -5,6 +5,7 @@ import { askBackground } from "../shared/messaging.js";
 import { isPlayerMessage, PLAYER_FLAGS, PLAYER_VALUES, playerPath, type PlayerOptions } from "../shared/player.js";
 import type { FileInfo, TabDisposition } from "../shared/protocol.js";
 import { loadSettings, onSettingsChanged, type Settings } from "../shared/settings.js";
+import { startSiteRelay } from "./site-relay.js";
 import { rewriteSrcset, srcsetLinks } from "./srcset.js";
 
 /** Element attributes that can name a resource the page loads. */
@@ -79,6 +80,7 @@ function start(): void {
   observe();
   void settingsLoaded.then((loaded) => {
     if (!loaded.pageResources) stopObserving();
+    startSiteRelay(loaded);
   });
   onSettingsChanged((next) => {
     settings = next;
