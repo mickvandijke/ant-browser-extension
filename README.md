@@ -76,6 +76,10 @@ websites. It is this extension that opens an address as a site, as a web
 server serves a folder: when the file there is a manifest whose top has an
 `index.html`, or else an `index.htm`.
 
+A single HTML file is a website too, of one page. Upload it as a public file
+(`ant file upload page.html --public`) and its address opens as that page.
+The extension tells by the file's first bytes: `<!doctype html>` or `<html`.
+
 Opening `ant://<address>` then shows the site at
 `chrome-extension://<id>/ant/<address>/`, and each page at its own path below
 it, so links between pages work as they do on any web server:
@@ -87,15 +91,21 @@ it, so links between pages work as they do on any web server:
   media load.
 - Video and audio stream with seeking.
 - `ant://<address>/<path>` typed into the address bar opens that page.
+- After the address of a file that is not a website, the path only names the
+  file: `ant://<address>/photo.jpg` is the file at the address, shown and
+  saved as `photo.jpg`. For a one-page site, `ant://<address>/home.html` opens
+  the page.
 - A download of the address (`?download=1`) is the manifest file itself.
 
 Shown this way, sites are static. Their pages run no script and load nothing
 from outside the site and the network (see [Security model](#security-model)),
 so single-page applications do not work. A site runs its scripts when it opens
 in the script sandbox instead. A page that has scripts says so: the extension
-puts a message at its top, which can be closed. With the sandbox in use, the
-message has a link that opens the page there; otherwise it gives the steps to
-switch scripts on, with a link to the settings.
+puts a message in a strip above the page, which can be closed. The strip is
+not part of the page: it spans the top of the window, the page starts below
+it, and it scrolls away with the top of the page. With the sandbox in use,
+the message has a link that opens the page there; otherwise it gives the
+steps to switch scripts on, with a link to the settings.
 
 ### Websites that run scripts
 
@@ -211,7 +221,8 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   from random-access reads. Opened in a tab, that URL is the file itself:
   Chrome's own player seeks in video and audio, and files Chrome cannot show
   go to its download manager, which writes large files to disk without holding
-  them in memory. Text of any kind is shown as plain text. A manifest with
+  them in memory. Text of any kind is shown as plain text, except an HTML
+  file opened by its own address, which is a one-page website. A manifest with
   several files opens a list of them instead; the extension's `viewer.html`
   page is only for that list, the welcome page, and links that cannot be opened.
   Media files have their first 1 MiB and last 64 KiB read ahead as soon as they
@@ -284,7 +295,9 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   video, whose built-in player must keep the extension's origin to request
   byte ranges (they get a policy that loads only media). HTML, XML, SVG, and
   script types are served as plain text when opened as documents, so they
-  never reach those exceptions. Requests from script or worker destinations
+  never reach those exceptions. The pages of a website, a one-page website
+  included, are the one case where HTML is shown as a page, under the
+  website policy below. Requests from script or worker destinations
   are refused.
 - A website's pages are a further exception to the sandbox: their stylesheets,
   fonts, images and media are served by this extension, and a sandboxed page's
