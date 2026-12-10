@@ -8,6 +8,11 @@
  * The notice is plain HTML inside a declarative shadow root, so the page's
  * stylesheet does not reach it and it needs no script. It is written in ASCII
  * alone, so it reads the same in whatever encoding the page is in.
+ *
+ * It is a strip above the site, not part of it: fixed to the top of the
+ * window at the full width, in front of anything the page draws there, with
+ * the page moved down by the strip's height so the strip covers none of it.
+ * It leaves with the top of the page as the page scrolls.
  */
 
 /** Marks the notice's element, for page styles and automated checks. */
@@ -69,14 +74,38 @@ export function addScriptsNotice(html: string, state: ScriptsNoticeState): strin
   return html.slice(0, at) + notice + html.slice(at);
 }
 
+/** The strip's height, and its height on a narrow window when it has a button to put on a second row. */
+const STRIP_HEIGHT_PX = 40;
+const STRIP_TWO_ROW_HEIGHT_PX = 76;
+const NARROW_WINDOW_PX = 560;
+
 function scriptsNotice(state: ScriptsNoticeState): string {
-  const body = state.sandboxUrl === undefined ? switchOnSteps(state.settingsUrl) : sandboxOffer(state.sandboxUrl, state.settingsUrl);
+  const offer = state.sandboxUrl !== undefined;
+  const body = offer ? sandboxOffer(state.sandboxUrl, state.settingsUrl) : switchOnSteps(state.settingsUrl);
+  const narrowHeight = offer ? STRIP_TWO_ROW_HEIGHT_PX : STRIP_HEIGHT_PX;
   return (
-    `<div ${SCRIPTS_NOTICE_ATTRIBUTE}><template shadowrootmode="open"><style>${NOTICE_STYLE}</style>` +
-    `<div class="bar" role="note">${body}` +
-    '<label class="close" title="Hide this message"><input type="checkbox" aria-label="Hide this message">' +
-    '<span aria-hidden="true">&times;</span></label>' +
-    "</div></template></div>"
+    `<div ${SCRIPTS_NOTICE_ATTRIBUTE}><template shadowrootmode="open"><style>${noticeStyle(narrowHeight)}</style>` +
+    `<div class="bar" role="note">${body}<slot name="close"></slot></div></template>` +
+    `<style>${pageStyle(narrowHeight)}</style>` +
+    // The close box is the page's own element, so the page's layout can follow it: see `pageStyle`.
+    '<input slot="close" type="checkbox" aria-label="Hide this message" title="Hide this message">' +
+    "</div>"
+  );
+}
+
+const CLOSED = `[${SCRIPTS_NOTICE_ATTRIBUTE}]>input:checked`;
+
+/**
+ * Makes room for the strip above the page, until the strip is closed, which
+ * also takes the strip away. The room is padding inside the root's own
+ * height, so a page that fills the window still fits in it.
+ */
+function pageStyle(narrowHeight: number): string {
+  const open = `html:not(:has(${CLOSED}))`;
+  return (
+    `[${SCRIPTS_NOTICE_ATTRIBUTE}]:has(>input:checked){display:none!important}` +
+    `${open}{box-sizing:border-box!important;padding-top:${STRIP_HEIGHT_PX}px!important}` +
+    (narrowHeight === STRIP_HEIGHT_PX ? "" : `@media (max-width:${NARROW_WINDOW_PX}px){${open}{padding-top:${narrowHeight}px!important}}`)
   );
 }
 
@@ -87,8 +116,8 @@ function sandboxOffer(sandboxUrl: string, settingsUrl: string): string {
   return (
     "<details>" +
     '<summary><span class="icon" aria-hidden="true">i</span>' +
-    '<span class="what"><b>This is the plain version of this site.</b> Open it in the script sandbox to use its interactive parts. ' +
-    '<span class="more">What is this?</span></span></summary>' +
+    '<span class="what"><b>This is the plain version of this site.</b> Open it in the script sandbox to use its interactive parts.</span>' +
+    '<span class="more">What is this?</span></summary>' +
     '<div class="steps"><p>Scripts are the code behind a site\'s buttons, menus and apps. ' +
     "Here, Autonomi leaves them out. The script sandbox opens the site at an address of its own, " +
     "where its scripts can run without reaching your other sites or the extension.</p>" +
@@ -122,39 +151,68 @@ function escapeAttribute(value: string): string {
   return value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;");
 }
 
+const INK = "#232a59";
+const PAPER = "#e6f4fd";
+const RULE = "rgba(35,42,89,.18)";
+/** The close box's cross: two diagonal strokes, drawn as gradients so the notice loads nothing, not even a data URL. */
+const STROKE = `transparent 44%,${INK} 44% 56%,transparent 56%`;
+const CROSS = `linear-gradient(45deg,${STROKE}),linear-gradient(-45deg,${STROKE})`;
+
 /**
- * Self-contained: `all: initial` keeps the page's own styles for text and
- * boxes out. The close box is a checkbox, so hiding the notice needs no script.
+ * Self-contained, and marked important throughout the parts a page could
+ * reach: a shadow root's important rules for its host and its slotted
+ * children win over the page's own, so the page's stylesheet moves and
+ * restyles nothing. The close box is a checkbox, so hiding the strip needs no
+ * script. The bar moves up with the first of the page's scrolling, as if it
+ * were the top of the page.
  */
-const NOTICE_STYLE =
-  ":host{all:initial;display:block}" +
-  ".bar{display:flex;align-items:flex-start;background:#e6f4fd;color:#232a59;border-bottom:1px solid rgba(35,42,89,.18);" +
-  "font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif}" +
-  ".bar:has(.close input:checked){display:none}" +
-  "details{flex:1;min-width:0}" +
-  "summary{display:flex;align-items:center;gap:10px;padding:9px 4px 9px 16px;cursor:pointer;list-style:none}" +
-  "summary::-webkit-details-marker{display:none}" +
-  ".icon{flex:none;width:18px;height:18px;border-radius:50%;background:#232a59;color:#fff;" +
-  "font:700 12px/18px Georgia,serif;text-align:center}" +
-  ".what{flex:1;min-width:0}" +
-  ".how,.go{flex:none;padding:3px 12px;border-radius:6px;background:#232a59;color:#fff;font-weight:600;white-space:nowrap}" +
-  "summary:hover .how,.go:hover{background:#3a4380}" +
-  ".go{margin:7px 0 7px 8px;text-decoration:none}" +
-  ".go:focus-visible{outline:2px solid #232a59;outline-offset:2px}" +
-  ".more{font-weight:600;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}" +
-  "details[open] .more{display:none}" +
-  "summary:focus-visible{outline:2px solid #232a59;outline-offset:-2px}" +
-  "details[open] .how{background:transparent;color:#232a59;box-shadow:inset 0 0 0 1px rgba(35,42,89,.45)}" +
-  ".steps{padding:0 16px 14px 44px;max-width:44em}" +
-  ".steps p{margin:0 0 8px}" +
-  ".steps ol{margin:0;padding-left:1.3em}.steps li{margin:4px 0}" +
-  ".from{margin:10px 0 0!important;color:rgba(35,42,89,.7);font-size:13px}" +
-  "a{color:#232a59;font-weight:600;text-decoration:underline;text-underline-offset:2px}" +
-  "a:hover{text-decoration-thickness:2px}" +
-  ".close{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:39px;" +
-  "font-size:20px;line-height:1;color:rgba(35,42,89,.7);cursor:pointer}" +
-  ".close:hover{color:#232a59}" +
-  ".close input{position:absolute;opacity:0;width:1px;height:1px;margin:0}" +
-  ".close:has(input:focus-visible){outline:2px solid #232a59;outline-offset:-4px;border-radius:8px}" +
-  "b{font-weight:700}" +
-  "@media (max-width:560px){.bar{flex-wrap:wrap}details{flex:1 1 calc(100% - 36px)}.go{order:3;margin:0 0 12px 44px}}";
+function noticeStyle(narrowHeight: number): string {
+  const twoRows = narrowHeight !== STRIP_HEIGHT_PX;
+  return (
+    // Everything that places or shows the host, except `display`, which the page's own rule for the close box sets.
+    ":host{all:initial;display:block;position:fixed!important;inset:0 0 auto 0!important;width:auto!important;" +
+    `height:${STRIP_HEIGHT_PX}px!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;` +
+    "border:0!important;background:none!important;z-index:2147483647!important;float:none!important;overflow:visible!important;" +
+    "opacity:1!important;visibility:visible!important;transform:none!important;translate:none!important;rotate:none!important;" +
+    "scale:none!important;zoom:1!important;filter:none!important;clip-path:none!important;mask:none!important;contain:none!important;" +
+    // The host stays where it is and lets clicks through; the bar inside it is what moves away.
+    "pointer-events:none!important}" +
+    "@keyframes away{to{transform:translateY(-100%)}}" +
+    `.bar{pointer-events:auto;animation:away linear both;animation-timeline:scroll(root);animation-range:0 ${STRIP_HEIGHT_PX}px;` +
+    `position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;height:100%;box-sizing:border-box;` +
+    `background:${PAPER};color:${INK};border-bottom:1px solid ${RULE};font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif}` +
+    "details{min-width:0}" +
+    `summary{display:flex;align-items:center;gap:10px;height:${STRIP_HEIGHT_PX - 1}px;padding:0 4px 0 16px;cursor:pointer;list-style:none}` +
+    "summary::-webkit-details-marker{display:none}" +
+    `.icon{flex:none;width:18px;height:18px;border-radius:50%;background:${INK};color:#fff;` +
+    "font:700 12px/18px Georgia,serif;text-align:center}" +
+    ".what{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    `.how,.go{flex:none;padding:3px 12px;border-radius:6px;background:${INK};color:#fff;font-weight:600;white-space:nowrap}` +
+    "summary:hover .how,.go:hover{background:#3a4380}" +
+    ".go{margin:0 0 0 8px;text-decoration:none}" +
+    `.go:focus-visible{outline:2px solid ${INK};outline-offset:2px}` +
+    ".more{flex:none;font-weight:600;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}" +
+    "details[open] .more{display:none}" +
+    `summary:focus-visible{outline:2px solid ${INK};outline-offset:-2px}` +
+    `details[open] .how{background:transparent;color:${INK};box-shadow:inset 0 0 0 1px rgba(35,42,89,.45)}` +
+    // Opened, the explanation drops down over the page; it is asked for, and closes again.
+    `.steps{position:absolute;top:100%;left:0;right:0;padding:4px 16px 14px 44px;background:${PAPER};` +
+    `border-bottom:1px solid ${RULE};box-shadow:0 10px 18px -8px rgba(35,42,89,.35)}` +
+    ".steps p{margin:0 0 8px;max-width:44em}" +
+    ".steps ol{margin:0;padding-left:1.3em;max-width:44em}.steps li{margin:4px 0}" +
+    ".from{margin:10px 0 0!important;color:rgba(35,42,89,.7);font-size:13px}" +
+    `a{color:${INK};font-weight:600;text-decoration:underline;text-underline-offset:2px}` +
+    "a:hover{text-decoration-thickness:2px}" +
+    `::slotted(input){all:initial!important;display:block!important;appearance:none!important;width:36px!important;height:${STRIP_HEIGHT_PX - 1}px!important;` +
+    `cursor:pointer!important;opacity:.7!important;background:${CROSS}!important;background-size:12px 12px!important;background-position:center!important;background-repeat:no-repeat!important}` +
+    "::slotted(input:hover){opacity:1!important}" +
+    `::slotted(input:focus-visible){opacity:1!important;outline:2px solid ${INK}!important;outline-offset:-5px!important;border-radius:9px!important}` +
+    "b{font-weight:700}" +
+    (twoRows
+      ? `@media (max-width:${NARROW_WINDOW_PX}px){:host{height:${narrowHeight}px!important}` +
+        `.bar{animation-range:0 ${narrowHeight}px;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:${STRIP_HEIGHT_PX - 1}px auto;align-items:start}` +
+        // The whole first row opens the explanation; its label gives way to the message.
+        ".more{display:none}.go{grid-row:2;grid-column:1/-1;justify-self:start;margin:1px 0 0 44px}}"
+      : "")
+  );
+}
