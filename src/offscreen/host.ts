@@ -9,6 +9,7 @@ import {
   type PublicFileReader,
 } from "@withautonomi/ant-browser-sdk";
 import {
+  ANT_LINK_PREFIX,
   CLIENT_IDLE_MS,
   LARGE_FILE_BYTES,
   MANIFEST_MAGIC,
@@ -25,17 +26,24 @@ import {
   READER_LINGER_MS,
   WASM_PATH,
 } from "../shared/constants.js";
-import { previewKind, resolveContentType } from "../shared/content-type.js";
-import { rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
+import { previewKind, resolveContentType, sniffContentType } from "../shared/content-type.js";
+import { parseSiteBody, rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
 import { askBackground } from "../shared/messaging.js";
 import type { ConnectionState, FileInfo, HostConfig, HostStatus, LinkDescription } from "../shared/protocol.js";
-import { resolveSitePath, siteIndexOf, type SiteResolution } from "../shared/site.js";
+import { fileNameOf, resolvePagePath, resolveSitePath, siteIndexOf, type SiteResolution } from "../shared/site.js";
 import { ReadScheduler } from "./scheduler.js";
 
 /** What the client reads for a source. */
 type ReadTarget = string | PrivateFileReference | ManifestEntry;
 
+/** A target, and the name its link gave it when the file itself has none. */
+interface NamedTarget {
+  readonly target: ReadTarget;
+  readonly name?: string;
+}
+
 const UNKNOWN_TYPE = "application/octet-stream";
+const HTML_TYPE = "text/html";
 const NO_BYTES = new Uint8Array(0);
 
 interface OpenFile {
@@ -61,11 +69,13 @@ interface ReaderSlot {
 
 const MAX_CACHED_LINKS = 64;
 
-/** A decoded website: its entries by name. */
-interface Website {
-  readonly entries: ReadonlyMap<string, ManifestEntry>;
-  readonly names: ReadonlySet<string>;
-}
+/**
+ * A website: a manifest's entries by name, or one HTML file, which is the
+ * site's only page.
+ */
+type Website =
+  | { readonly kind: "manifest"; readonly entries: ReadonlyMap<string, ManifestEntry>; readonly names: ReadonlySet<string> }
+  | { readonly kind: "page" };
 
 /**
  * Owns the extension's single Autonomi network client and its open readers.
@@ -152,7 +162,8 @@ export class AntHost {
   /** Resolve a path inside the website at a file link, or report that the file is not a website. */
   async site(link: string, path: string): Promise<SiteResolution> {
     const website = await this.#website(link);
-    return website ? resolveSitePath(website.names, path) : { kind: "not-site" };
+    if (!website) return { kind: "not-site" };
+    return website.kind === "manifest" ? resolveSitePath(website.names, path) : resolvePagePath(path);
   }
 
   /**
@@ -285,7 +296,7 @@ export class AntHost {
   }
 
   async #openFile(source: AntSource): Promise<OpenFile> {
-    const target = await this.#target(source);
+    const { target, name: givenName } = await this.#target(source);
     const client = await this.#client();
     let reader: PublicFileReader;
     try {
@@ -294,11 +305,8 @@ export class AntHost {
       this.#noteFailure(error);
       throw error;
     }
-    const info: FileInfo = {
-      name: reader.name,
-      size: reader.size,
-      contentType: resolveContentType(reader.contentType, reader.name, NO_BYTES),
-    };
+    const name = givenName ?? reader.name;
+    const info: FileInfo = { name, size: reader.size, contentType: resolveContentType(reader.contentType, name, NO_BYTES) };
     return {
       reader,
       info,
@@ -308,26 +316,53 @@ export class AntHost {
     };
   }
 
-  async #target(source: AntSource): Promise<ReadTarget> {
+  async #target(source: AntSource): Promise<NamedTarget> {
     const dataMap = rawDataMapBytes(source.link);
-    if (dataMap) return source.entry ? { dataMap, name: source.entry } : { dataMap };
+    if (dataMap) return { target: source.entry ? { dataMap, name: source.entry } : { dataMap } };
+    const inSite = source.entry === undefined ? parseSiteBody(source.link.slice(ANT_LINK_PREFIX.length)) : undefined;
+    if (inSite && inSite.path !== "") return this.#pathTarget(ANT_LINK_PREFIX + inSite.address, inSite.path);
     const parsed = await this.#parseLink(source.link);
     if (parsed.kind === "file") {
-      if (source.entry === undefined) return parsed.address;
-      // A file link with an entry names a page of the website at the address.
-      const page = (await this.#website(source.link))?.entries.get(source.entry);
-      if (!page) throw new Error(`The website has no file named ${source.entry}`);
-      return page;
+      if (source.entry === undefined) return { target: parsed.address };
+      const website = await this.#website(source.link);
+      if (website?.kind === "manifest") {
+        // A file link with an entry names a file of the website at the address.
+        const page = website.entries.get(source.entry);
+        if (!page) throw new Error(`The website has no file named ${source.entry}`);
+        return { target: page };
+      }
+      // Any other file is the file itself, and the entry the name its link gave it.
+      const name = fileNameOf(source.entry);
+      return name ? { target: parsed.address, name } : { target: parsed.address };
     }
     const entries = parsed.manifest.entries;
     if (entries.length === 0) throw new Error("The manifest lists no files");
-    if (source.entry === undefined) return entries[0]!;
+    if (source.entry === undefined) return { target: entries[0]! };
     const wanted = source.entry;
     const entry =
       entries.find((candidate) => candidate.path === wanted || candidate.name === wanted) ??
       entries.find((candidate) => manifestFileName(candidate) === wanted);
     if (!entry) throw new Error(`The manifest has no file named ${wanted}`);
-    return entry;
+    return { target: entry };
+  }
+
+  /**
+   * The file `ant://<address>/<path>` names: a file of the website at the
+   * address, found as a web server would find it, or, when the address is a
+   * file of any other kind, that file under the name the path gives it.
+   */
+  async #pathTarget(link: string, path: string): Promise<NamedTarget> {
+    const resolution = await this.site(link, path);
+    switch (resolution.kind) {
+      case "entry":
+        return this.#target({ link, entry: resolution.entry });
+      case "redirect":
+        return this.#pathTarget(link, resolution.path);
+      case "missing":
+        throw new Error(`The website ${link} has no file ${path}`);
+      case "not-site":
+        return this.#target({ link, entry: path });
+    }
   }
 
   /** The website at a file link, decoded once; `undefined` when the file is not one. */
@@ -352,25 +387,29 @@ export class AntHost {
 
   /**
    * Decide whether a file is a website: a manifest, no larger than the
-   * largest the extension reads as one, with an index page at its root. Only
-   * the first bytes of any other file are read, and those are what showing it
-   * reads first anyway.
+   * largest the extension reads as one, with an index page at its root; or an
+   * HTML document, which is a website of that one page. Only the first bytes
+   * of any other file are read, and those are what showing it reads first
+   * anyway.
    */
   async #loadWebsite(link: string): Promise<Website | undefined> {
     if ((await this.#parseLink(link)).kind !== "file") return undefined;
     const source: AntSource = { link };
     const file = await this.#open(source);
-    const manifest = await this.#holding(source, async () => {
+    return this.#holding(source, async (): Promise<Website | undefined> => {
       const { reader } = file;
-      if (reader.size < MANIFEST_MAGIC.length || reader.size > MAX_SITE_MANIFEST_BYTES) return undefined;
-      const head = await reader.read(0, MANIFEST_MAGIC.length);
-      if (!MANIFEST_MAGIC.every((byte, index) => head[index] === byte)) return undefined;
-      return decodeWebsiteManifest(await readWhole(reader), this.#wasmUrl);
+      if (reader.size === 0) return undefined;
+      const head = await reader.read(0, Math.min(SNIFF_BYTES, reader.size));
+      if (!MANIFEST_MAGIC.every((byte, index) => head[index] === byte)) {
+        return sniffContentType(head) === HTML_TYPE ? { kind: "page" } : undefined;
+      }
+      if (reader.size > MAX_SITE_MANIFEST_BYTES) return undefined;
+      const manifest = await decodeWebsiteManifest(await readWhole(reader), this.#wasmUrl);
+      if (!manifest) return undefined;
+      const names = new Set(manifest.entries.map((entry) => entry.name));
+      if (siteIndexOf(names) === undefined) return undefined;
+      return { kind: "manifest", entries: new Map(manifest.entries.map((entry) => [entry.name, entry])), names };
     });
-    if (!manifest) return undefined;
-    const names = new Set(manifest.entries.map((entry) => entry.name));
-    if (siteIndexOf(names) === undefined) return undefined;
-    return { entries: new Map(manifest.entries.map((entry) => [entry.name, entry])), names };
   }
 
   #parseLink(link: string): ReturnType<typeof parseManifestLink> {

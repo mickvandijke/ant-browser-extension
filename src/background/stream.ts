@@ -155,8 +155,9 @@ async function routeSite(request: Request, source: AntSource, path: string, down
   }
   switch (resolution.kind) {
     case "not-site":
-      // A typed link often ends in a slash; the file is still the file.
-      return path === "" ? serve(request, source, download, page) : textResponse(404, `${source.link} is a file, not a website`);
+      // A typed link often ends in a slash; the file is still the file. A
+      // path after a file's address is the name its link gives it.
+      return serve(request, path === "" ? source : { link: source.link, entry: path }, download, page);
     case "missing":
       return textResponse(404, `The website ${source.link} has no page ${path}`, true);
     case "redirect":

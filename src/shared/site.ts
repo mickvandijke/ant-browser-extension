@@ -1,4 +1,5 @@
 import { ANT_LINK_PREFIX, STREAM_PATH_PREFIX } from "./constants.js";
+import { typeFromName } from "./content-type.js";
 import { parseSiteBody, parseSource, streamPath } from "./link.js";
 
 /**
@@ -10,6 +11,9 @@ import { parseSiteBody, parseSource, streamPath } from "./link.js";
  * This is how the extension reads a manifest, as a web server reads a folder.
  * Nothing in the manifest says it is a website, and the ant CLI and client
  * know no websites.
+ *
+ * A single HTML file uploaded as a public file is a website too, of one
+ * page: its address opens as that page, at the site's root.
  */
 
 /**
@@ -55,6 +59,25 @@ export function resolveSitePath(names: ReadonlySet<string>, path: string): SiteP
   if (names.has(path)) return { kind: "entry", entry: path };
   if (siteIndexOf(names, path + DIRECTORY_SEPARATOR) !== undefined) return { kind: "redirect", path: path + DIRECTORY_SEPARATOR };
   return { kind: "missing" };
+}
+
+const HTML_TYPE = "text/html";
+
+/**
+ * Resolve `path` in a one-file website, whose only page is the HTML file at
+ * its address. `ant://<address>/<name>.html` is a common way to give such a
+ * file a name; it is still the page, shown at the root. The page is served
+ * under an index name, which nothing but its type depends on.
+ */
+export function resolvePagePath(path: string): SitePathResolution {
+  if (path === "") return { kind: "entry", entry: SITE_INDEX_NAMES[0]! };
+  const named = !path.includes(DIRECTORY_SEPARATOR) && typeFromName(path) === HTML_TYPE;
+  return named ? { kind: "redirect", path: "" } : { kind: "missing" };
+}
+
+/** The file name a path ends in; empty for a directory. */
+export function fileNameOf(path: string): string {
+  return path.slice(path.lastIndexOf(DIRECTORY_SEPARATOR) + 1);
 }
 
 /** Extension-relative URL of a path inside the website at `address`. */

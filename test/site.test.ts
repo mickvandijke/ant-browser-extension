@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStreamUrl } from "../src/shared/link.js";
-import { resolveSitePath, rewriteSitePage, rewriteSiteStylesheet, siteIndexOf, sitePath } from "../src/shared/site.js";
+import { fileNameOf, resolvePagePath, resolveSitePath, rewriteSitePage, rewriteSiteStylesheet, siteIndexOf, sitePath } from "../src/shared/site.js";
 
 const ADDRESS = "134e4537ad1b2e29f0dc48f8e025a560989e91055ebf1c66bca2208ca8bba889";
 const OTHER = "711c7e20006ff3e0ac6c1f3063286a0c1a3e4c409642e8c526173fa60bb7078a";
@@ -52,6 +52,31 @@ describe("resolveSitePath", () => {
     expect(resolveSitePath(NAMES, "style.css/")).toEqual({ kind: "missing" });
     expect(resolveSitePath(NAMES, "Index.html")).toEqual({ kind: "missing" });
     expect(resolveSitePath(new Set(["docs/index.html"]), "")).toEqual({ kind: "missing" });
+  });
+});
+
+describe("resolvePagePath", () => {
+  it("serves a one-file website's page at its root", () => {
+    expect(resolvePagePath("")).toEqual({ kind: "entry", entry: "index.html" });
+  });
+
+  it("sends the page's own name to the root", () => {
+    expect(resolvePagePath("comic.html")).toEqual({ kind: "redirect", path: "" });
+    expect(resolvePagePath("Home.HTM")).toEqual({ kind: "redirect", path: "" });
+  });
+
+  it("has no other file", () => {
+    expect(resolvePagePath("style.css")).toEqual({ kind: "missing" });
+    expect(resolvePagePath("docs/")).toEqual({ kind: "missing" });
+    expect(resolvePagePath("docs/page.html")).toEqual({ kind: "missing" });
+  });
+});
+
+describe("fileNameOf", () => {
+  it("is what a path ends in", () => {
+    expect(fileNameOf("lucky.jpg")).toBe("lucky.jpg");
+    expect(fileNameOf("music/Three tones.mp3")).toBe("Three tones.mp3");
+    expect(fileNameOf("music/")).toBe("");
   });
 });
 
