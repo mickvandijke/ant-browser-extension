@@ -1,5 +1,4 @@
-import { askBackground } from "../shared/messaging.js";
-import type { HostStatus } from "../shared/protocol.js";
+import { watchNetworkStatus } from "../pages/network-status.js";
 import { loadSettings, saveSettings, siteDomainOf } from "../shared/settings.js";
 import { DEFAULT_SITE_DOMAIN, formatSiteDomain, parseSiteDomain } from "../shared/site-domain.js";
 import { SITE_SCRIPTS_SETTINGS_ID } from "../shared/site-notice.js";
@@ -10,7 +9,6 @@ if (window !== window.top) throw new Error("Settings are not shown in a frame");
 
 const MEGABYTE = 1024 * 1024;
 const STATUS_POLL_MS = 1000;
-const PEER_ID_DISPLAY_LENGTH = 8;
 
 const status = byId<HTMLElement>("status");
 const statusText = byId<HTMLElement>("status-text");
@@ -52,7 +50,7 @@ saveSiteDomain.addEventListener("click", () => {
 });
 
 void loadSettings().then(showSettings);
-void pollStatus();
+watchNetworkStatus(status, statusText, { intervalMs: STATUS_POLL_MS });
 
 // A website's "scripts are switched off" notice links here, in a tab of its
 // own. The fragment only opens the group; it changes and fills in nothing.
@@ -80,31 +78,6 @@ function showSettings(settings: Awaited<ReturnType<typeof loadSettings>>): void 
   siteScriptsState.textContent = settings.siteScripts
     ? `${settings.siteAutoOpen ? "Automatic" : "On request"}: ${formatSiteDomain(siteDomainOf(settings))}`
     : "Off: websites are static pages";
-}
-
-async function pollStatus(): Promise<void> {
-  try {
-    showStatus(await askBackground({ type: "status" }));
-  } catch (error) {
-    status.dataset.state = "failed";
-    statusText.textContent = "Offline";
-    status.title = error instanceof Error ? error.message : String(error);
-  }
-  setTimeout(() => void pollStatus(), STATUS_POLL_MS);
-}
-
-function showStatus(value: HostStatus): void {
-  status.dataset.state = value.state;
-  const labels: Record<HostStatus["state"], string> = {
-    idle: "Idle",
-    connecting: "Connecting",
-    connected: value.network === "mainnet" ? "Mainnet" : "Custom network",
-    failed: "Offline",
-  };
-  statusText.textContent = labels[value.state];
-  const peer = value.peerId ? `\nBootstrap peer ${value.peerId.slice(0, PEER_ID_DISPLAY_LENGTH)}…` : "";
-  const summary = value.state === "idle" ? "Connects when a file is opened" : `${value.state} to ${value.network}`;
-  status.title = `${summary}\n${value.message ?? ""}${peer}\nOpen files: ${value.openFiles}`.replace(/\n+/gu, "\n").trim();
 }
 
 function byId<Element extends HTMLElement>(id: string): Element {

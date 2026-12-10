@@ -1,36 +1,46 @@
 import { formatBytes } from "../shared/format.js";
 import { ANT_LINK_PREFIX } from "../shared/constants.js";
-import { parseSiteBody, parseSource, parseViewerHash, streamPath, type AntSource } from "../shared/link.js";
+import { parseSiteBody, parseViewerHash, streamPath, type AntSource } from "../shared/link.js";
 import { sitePath } from "../shared/site.js";
 import { askBackground } from "../shared/messaging.js";
+import { watchNetworkStatus } from "../pages/network-status.js";
 import type { LinkDescription } from "../shared/protocol.js";
 
 /**
- * The viewer is only for what is not a single file: the page to type a link
- * into, the list of a manifest's files, and an explanation of a link that
+ * The viewer is only for what is not a single file: the extension's welcome
+ * page, the list of a manifest's files, and an explanation of a link that
  * cannot be opened. A single file opens at its own URL, where the browser shows
- * or downloads it as it would any other file.
+ * or downloads it as it would any other file. Links are typed into the
+ * browser's address bar, so the page has no field of its own for them.
  */
+const STATUS_POLL_MS = 2000;
+
 const elements = {
-  form: byId<HTMLFormElement>("open-form"),
-  input: byId<HTMLInputElement>("link-input"),
   error: byId<HTMLElement>("error"),
   errorMessage: byId<HTMLElement>("error-message"),
+  errorLink: byId<HTMLElement>("error-link"),
   entries: byId<HTMLElement>("entries"),
   manifestName: byId<HTMLElement>("manifest-name"),
   entryList: byId<HTMLUListElement>("entry-list"),
   welcome: byId<HTMLElement>("welcome"),
+  openSettings: byId<HTMLButtonElement>("open-settings"),
+  version: byId<HTMLElement>("version"),
 };
 
-elements.form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const source = parseSource(elements.input.value);
-  if (!source) {
-    showError(new Error("Enter an ant:// link, a 64-character hex address, or an ant://manifest/… link."));
-    return;
-  }
-  location.assign(streamPath(source));
-});
+elements.version.textContent = chrome.runtime.getManifest().version;
+watchNetworkStatus(byId("status"), byId("status-text"), { intervalMs: STATUS_POLL_MS, whileVisible: true });
+
+// The settings open in the extension's own popup. A page that frames this one
+// gets no button for it.
+if (window === window.top) {
+  elements.openSettings.hidden = false;
+  elements.openSettings.addEventListener("click", () => {
+    chrome.action.openPopup().catch(() => {
+      elements.openSettings.textContent = "Click the icon in the toolbar";
+      elements.openSettings.disabled = true;
+    });
+  });
+}
 
 // Another link typed into the address bar after the viewer's URL.
 window.addEventListener("hashchange", () => location.reload());
@@ -40,16 +50,13 @@ void show(parseViewerHash(location.hash));
 async function show(source: AntSource | undefined): Promise<void> {
   if (!source) {
     if (location.hash.length > 1) {
-      elements.input.value = decodeSafely(location.hash.slice(1));
       showError(new Error("This is not an Autonomi link."));
     } else {
       elements.welcome.hidden = false;
-      elements.input.focus();
       setState("welcome");
     }
     return;
   }
-  elements.input.value = decodeSafely(location.hash.slice(1));
   // A page of a website: the service worker serves it, or says what is wrong.
   const site = parseSiteBody(source.link.slice(ANT_LINK_PREFIX.length));
   if (site) {
@@ -99,6 +106,10 @@ function showManifest(source: AntSource, description: Extract<LinkDescription, {
 
 function showError(error: unknown): void {
   elements.errorMessage.textContent = error instanceof Error ? error.message : String(error);
+  // What was asked for, as the address bar no longer shows it in a readable form.
+  const asked = decodeSafely(location.hash.slice(1));
+  elements.errorLink.textContent = asked;
+  elements.errorLink.hidden = asked.length === 0;
   elements.error.hidden = false;
   setState("error");
 }

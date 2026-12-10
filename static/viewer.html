@@ -4,31 +4,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Autonomi</title>
-    <link rel="icon" href="icons/icon-32.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="icons/autonomi-mark.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
     <link rel="stylesheet" href="ui.css" />
     <script type="module" src="viewer.js"></script>
   </head>
   <body class="viewer">
     <header class="masthead">
-      <a class="wordmark" href="viewer.html" title="Open an Autonomi link">
+      <a class="wordmark" href="viewer.html" title="About this extension">
         <img src="icons/autonomi-logo.svg" alt="Autonomi" width="135" height="22" />
       </a>
-      <form id="open-form" class="open-form" autocomplete="off">
-        <input
-          id="link-input"
-          type="text"
-          spellcheck="false"
-          placeholder="ant://… address or manifest link"
-          aria-label="Autonomi link"
-        />
-        <button type="submit">Open</button>
-      </form>
+      <span id="status" class="network-status" data-state="idle">
+        <span class="status-light" aria-hidden="true"></span>
+        <span id="status-text">Idle</span>
+      </span>
     </header>
 
     <main>
       <section id="error" class="error" hidden>
-        <h2>Could not open this link</h2>
+        <h1>Could not open this link</h1>
         <p id="error-message"></p>
+        <p id="error-link" class="error-link" hidden></p>
+        <p class="meta">Check the address, then open it again from the address bar.</p>
       </section>
 
       <section id="entries" class="entries card" hidden>
@@ -36,19 +33,137 @@
         <ul id="entry-list"></ul>
       </section>
 
-      <section id="welcome" class="welcome" hidden>
-        <h1>Open files from the Autonomi Network</h1>
-        <p>
-          This extension reads files straight from Autonomi storage nodes over WebRTC, without a gateway,
-          bridge, or local daemon. Files are verified as they arrive.
-        </p>
-        <ul class="card">
-          <li>Paste an <code>ant://</code> link, a 64-character address, or an <code>ant://manifest/…</code> link above.</li>
-          <li>In the address bar, type <kbd>ant</kbd>, a space, then the address.</li>
-          <li>Typing <code>ant://…</code> into the address bar opens the file itself, as with any other link.</li>
-          <li>Web pages can use <code>ant://</code> in <code>&lt;img&gt;</code>, <code>&lt;video&gt;</code>, <code>&lt;audio&gt;</code>, and links.</li>
-        </ul>
-      </section>
+      <div id="welcome" class="welcome" hidden>
+        <section class="hero">
+          <div class="hero-text">
+            <p class="label">Browser extension</p>
+            <h1>The Autonomi Network, in your address bar</h1>
+            <p class="lead">
+              Type an <code>ant://</code> address and the file or website opens like any other page. It comes straight
+              from the network's storage nodes and is verified as it arrives, with no gateway in between.
+            </p>
+            <p class="hero-hint">
+              <span>Or type</span> <kbd>ant</kbd> <kbd>space</kbd> <span>in the address bar, then paste an address.</span>
+            </p>
+          </div>
+
+          <div class="browser" role="img" aria-label="Illustration: ant:// typed into the browser's address bar opens a file.">
+            <div class="browser-tabs">
+              <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+              <span class="browser-tab"><img src="icons/autonomi-mark.svg" alt="" width="12" height="12" />New tab</span>
+            </div>
+            <div class="browser-bar">
+              <svg class="browser-nav" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg>
+              <svg class="browser-nav faint" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg>
+              <span class="browser-address">
+                <span class="browser-scheme">ant://</span><span class="browser-caret"></span
+                ><span class="browser-ghost">address</span>
+              </span>
+            </div>
+            <div class="browser-page">
+              <div class="browser-picture"><img src="icons/autonomi-mark.svg" alt="" width="44" height="44" /></div>
+              <span class="browser-line"></span>
+              <span class="browser-line short"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="features" aria-labelledby="features-title">
+          <h2 id="features-title" class="label">What you can open</h2>
+          <div class="feature-grid">
+            <article class="feature card">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                <path d="M14 3v5h5" />
+              </svg>
+              <h3>Files</h3>
+              <p>
+                Images, video, audio, PDFs and text open in the browser's own viewer and player. Anything else
+                downloads. A link that holds several files opens as a list.
+              </p>
+              <code class="sample">ant://&lt;address&gt;</code>
+            </article>
+
+            <article class="feature card">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01" />
+              </svg>
+              <h3>Websites</h3>
+              <p>
+                An address that holds a website opens as the site. It opens as plain pages first; its scripts run
+                only in a sandbox, at an address of the site's own.
+              </p>
+              <code class="sample">ant://&lt;address&gt;/page.html</code>
+            </article>
+
+            <article class="feature card">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />
+              </svg>
+              <h3>Files in web pages</h3>
+              <p>
+                Any web page can use <code>ant://</code> for its images, video, audio and links. The extension loads
+                them from the network as the page is shown.
+              </p>
+              <code class="sample">&lt;img src="ant://&lt;address&gt;"&gt;</code>
+            </article>
+          </div>
+        </section>
+
+        <section class="principles" aria-labelledby="principles-title">
+          <h2 id="principles-title" class="label">How it works</h2>
+          <div class="principle-grid">
+            <div class="principle">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="5.5" cy="12" r="3" />
+                <circle cx="18.5" cy="12" r="3" />
+                <path d="M8.5 12h7" />
+              </svg>
+              <h3>Direct</h3>
+              <p>Files travel from storage nodes to your browser over WebRTC. No gateway, bridge or local program sits in between.</p>
+            </div>
+            <div class="principle">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3l7 3v5.5c0 4.2-2.9 7.9-7 9.5-4.1-1.6-7-5.3-7-9.5V6z" />
+                <path d="M9 12l2.2 2.2L15.2 10" />
+              </svg>
+              <h3>Verified</h3>
+              <p>Every piece is checked against its address before it is shown, so a file is what its address says it is.</p>
+            </div>
+            <div class="principle">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+                <circle cx="12" cy="12" r="2.8" />
+              </svg>
+              <h3>Read-only</h3>
+              <p>The extension reads files. It has no wallet, and it cannot upload or pay for anything.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-pointer card" aria-labelledby="settings-title">
+          <img src="icons/icon-48.png" alt="" width="40" height="40" />
+          <div class="settings-pointer-text">
+            <h3 id="settings-title">Settings are in the toolbar</h3>
+            <p>
+              Click the Autonomi icon next to the address bar to choose whether web pages may load
+              <code>ant://</code> files, whether to stay connected, and how websites run scripts. If the icon is not
+              there, pin it from the Extensions menu.
+            </p>
+          </div>
+          <button id="open-settings" type="button" class="secondary" hidden>Open settings</button>
+        </section>
+      </div>
     </main>
+
+    <footer class="page-footer">
+      <span>Autonomi extension <span id="version"></span></span>
+      <span>Experimental: the extension and the protocol it uses may change.</span>
+      <span class="page-footer-links">
+        <a href="https://github.com/mickvandijke/ant-browser-extension" target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="https://autonomi.com" target="_blank" rel="noopener noreferrer">autonomi.com</a>
+      </span>
+    </footer>
   </body>
 </html>

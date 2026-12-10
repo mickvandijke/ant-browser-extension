@@ -213,7 +213,7 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   go to its download manager, which writes large files to disk without holding
   them in memory. Text of any kind is shown as plain text. A manifest with
   several files opens a list of them instead; the extension's `viewer.html`
-  page is only for that list, the link form, and links that cannot be opened.
+  page is only for that list, the welcome page, and links that cannot be opened.
   Media files have their first 1 MiB and last 64 KiB read ahead as soon as they
   open, as the SDK's own media sources do.
 - **Address bar.** Chromium does not let extensions register new URL schemes, so
