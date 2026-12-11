@@ -41,14 +41,12 @@ serveRequests<BackgroundRequest>("background", async (request, sender) => {
   return askHost(request);
 });
 
-chrome.runtime.onInstalled.addListener(() => {
-  void installSearchRedirect();
-  void connectAhead();
-});
-chrome.runtime.onStartup.addListener(() => {
-  void installSearchRedirect();
-  void connectAhead();
-});
+chrome.runtime.onInstalled.addListener(() => void installSearchRedirect());
+chrome.runtime.onStartup.addListener(() => void installSearchRedirect());
+
+// Whenever the worker starts, not only as the browser starts or the extension
+// is installed: enabling the extension again fires neither of those events.
+void connectAhead();
 
 chrome.omnibox.onInputStarted.addListener(() => {
   chrome.omnibox.setDefaultSuggestion({
@@ -89,9 +87,10 @@ onSettingsChanged((settings, previous) => {
 });
 
 /**
- * With `stayConnected`, start the network host as the browser starts, so the
+ * With `stayConnected`, start the network host as the worker starts, so the
  * client has reached the network before a page asks for a file. Creating the
- * host configures it, and the host connects itself.
+ * host configures it, and the host connects itself. A worker that wakes while
+ * the host is running finds it and does nothing.
  */
 async function connectAhead(): Promise<void> {
   const { stayConnected } = await loadSettings();

@@ -220,7 +220,8 @@ read the file, as with the `.datamap` file itself.
   client lives in an [offscreen document](https://developer.chrome.com/docs/extensions/reference/api/offscreen)
   (reason `WEB_RTC`). Every tab shares it, along with its open readers and
   verified records. It connects to mainnet with the SDK's certificate-pinned
-  seeds as the browser starts, and stays connected: a client that has just
+  seeds as the browser starts, or as the extension is installed, updated or
+  enabled again, and stays connected: a client that has just
   connected is still reaching the rest of the network, and its first lookup
   took 4 to 7 s in testing against about 2 s a few seconds later. Turn off
   **Stay connected** in the popup to connect on first use instead and
