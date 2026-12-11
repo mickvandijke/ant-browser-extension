@@ -112,8 +112,8 @@ try {
     return [search.url() === `${origin}${rawPath}`, search.url()];
   });
 
-  // 4. A manifest link with several files lists them in the viewer, without network access.
-  await step("manifest links list their files", async () => {
+  // 4. A link that carries a manifest of several files lists them in the viewer, without network access.
+  await step("a manifest in a link lists its files", async () => {
     const manifestLink = await createManifestLink();
     const manifest = await context.newPage();
     await manifest.goto(`${origin}/ant/${encodeURIComponent(manifestLink.slice("ant://".length))}`);
@@ -238,5 +238,6 @@ async function createManifestLink() {
     },
     { wasm },
   );
-  return created.link;
+  // The SDK writes `ant://manifest/<base64url>`; the extension opens the manifest as `ant://<base64url>`.
+  return created.link.replace("ant://manifest/", "ant://");
 }

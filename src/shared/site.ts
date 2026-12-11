@@ -14,6 +14,10 @@ import { parseSiteBody, parseSource, streamPath } from "./link.js";
  *
  * A single HTML file uploaded as a public file is a website too, of one
  * page: its address opens as that page, at the site's root.
+ *
+ * A manifest without an index page is not a website. Its address opens as the
+ * list of its files, as a web server lists a folder that has no index, and
+ * each file is served as a file at `/ant/<address>/<path>`.
  */
 
 /**
@@ -31,8 +35,16 @@ export type SitePathResolution =
   | { readonly kind: "redirect"; readonly path: string }
   | { readonly kind: "missing" };
 
-/** What a site request resolves to; `not-site` when the address is an ordinary file. */
-export type SiteResolution = SitePathResolution | { readonly kind: "not-site" };
+/** How a path resolves in a manifest that is stored at an address and is not a website. */
+export type FilesPathResolution =
+  /** List the manifest's files. */
+  | { readonly kind: "files" }
+  /** Serve the entry with this name as a file, not as a page of a site. */
+  | { readonly kind: "file"; readonly entry: string }
+  | { readonly kind: "missing" };
+
+/** What a path at an address resolves to; `not-site` when the address is an ordinary file. */
+export type SiteResolution = SitePathResolution | FilesPathResolution | { readonly kind: "not-site" };
 
 const DIRECTORY_SEPARATOR = "/";
 
@@ -59,6 +71,20 @@ export function resolveSitePath(names: ReadonlySet<string>, path: string): SiteP
   if (names.has(path)) return { kind: "entry", entry: path };
   if (siteIndexOf(names, path + DIRECTORY_SEPARATOR) !== undefined) return { kind: "redirect", path: path + DIRECTORY_SEPARATOR };
   return { kind: "missing" };
+}
+
+/**
+ * Resolve `path` (decoded, without a leading slash; empty for the root)
+ * against the entry names of a manifest that is not a website. The root is
+ * the list of its files, or, as with a manifest link, the file itself when
+ * there is only one. Any other path names a file exactly.
+ */
+export function resolveFilesPath(names: ReadonlySet<string>, path: string): FilesPathResolution {
+  if (path === "") {
+    const [only] = names;
+    return names.size === 1 && only !== undefined ? { kind: "file", entry: only } : { kind: "files" };
+  }
+  return names.has(path) ? { kind: "file", entry: path } : { kind: "missing" };
 }
 
 const HTML_TYPE = "text/html";

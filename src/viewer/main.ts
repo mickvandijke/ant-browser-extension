@@ -1,6 +1,6 @@
 import { formatBytes } from "../shared/format.js";
 import { ANT_LINK_PREFIX } from "../shared/constants.js";
-import { parseSiteBody, parseViewerHash, streamPath, type AntSource } from "../shared/link.js";
+import { isRetiredManifestLink, parseSiteBody, parseViewerHash, streamPath, type AntSource } from "../shared/link.js";
 import { sitePath } from "../shared/site.js";
 import { askBackground } from "../shared/messaging.js";
 import { watchNetworkStatus } from "../pages/network-status.js";
@@ -49,7 +49,9 @@ void show(parseViewerHash(location.hash));
 
 async function show(source: AntSource | undefined): Promise<void> {
   if (!source) {
-    if (location.hash.length > 1) {
+    if (isRetiredManifestLink(location.hash.slice(1))) {
+      showError(new Error("Links that start with ant://manifest/ are no longer opened. Remove “manifest/” from the link and open it again."));
+    } else if (location.hash.length > 1) {
       showError(new Error("This is not an Autonomi link."));
     } else {
       elements.welcome.hidden = false;
@@ -64,7 +66,8 @@ async function show(source: AntSource | undefined): Promise<void> {
     return;
   }
   try {
-    const description = await askBackground({ type: "describe", link: source.link });
+    // An address may hold a manifest, which is listed like one a link carries.
+    const description = await askBackground({ type: "describe", link: source.link, stored: true });
     if (description.kind === "manifest" && source.entry === undefined && description.entries.length !== 1) {
       showManifest(source, description);
       setState("manifest");
@@ -80,11 +83,13 @@ async function show(source: AntSource | undefined): Promise<void> {
 function showManifest(source: AntSource, description: Extract<LinkDescription, { kind: "manifest" }>): void {
   document.title = `${description.name ?? "Manifest"} – Autonomi`;
   elements.manifestName.textContent = description.name ?? "Files in this manifest";
+  // The files of a manifest stored at an address have paths of their own under it.
+  const address = parseSiteBody(`${source.link.slice(ANT_LINK_PREFIX.length)}/`)?.address;
   elements.entryList.replaceChildren(
     ...description.entries.map((entry) => {
       const item = document.createElement("li");
       const link = document.createElement("a");
-      link.href = streamPath({ link: source.link, entry: entry.name });
+      link.href = address === undefined ? streamPath({ link: source.link, entry: entry.name }) : sitePath(address, entry.name);
       link.textContent = entry.name;
       item.append(link);
       if (entry.size !== undefined) {

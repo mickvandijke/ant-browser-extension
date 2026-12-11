@@ -19,7 +19,7 @@ serveRequests<HostRequest>("offscreen", async (request) => {
     case "configure":
       return host.configure(request.config);
     case "describe":
-      return host.describe(request.link);
+      return host.describe(request.link, { stored: request.stored ?? false });
     case "site":
       return host.site(request.link, request.path);
     case "open":

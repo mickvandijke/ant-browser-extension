@@ -101,6 +101,10 @@ async function open(address: string, path: string, scriptsOn: boolean): Promise<
     case "not-site":
       // The address is a file; the extension shows it as one.
       return { kind: "leave", url: chrome.runtime.getURL(sitePath(address, "")) };
+    case "files":
+    case "file":
+      // A manifest that is not a website: the extension lists its files and shows each as a file.
+      return { kind: "leave", url: chrome.runtime.getURL(sitePath(address, path)) };
     case "missing":
       return { kind: "missing" };
     case "redirect":

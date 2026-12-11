@@ -27,10 +27,10 @@ import {
   WASM_PATH,
 } from "../shared/constants.js";
 import { previewKind, resolveContentType, sniffContentType } from "../shared/content-type.js";
-import { parseSiteBody, rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
+import { inlineManifestBytes, parseSiteBody, rawDataMapBytes, sourceKey, type AntSource } from "../shared/link.js";
 import { askBackground } from "../shared/messaging.js";
 import type { ConnectionState, FileInfo, HostConfig, HostStatus, LinkDescription } from "../shared/protocol.js";
-import { fileNameOf, resolvePagePath, resolveSitePath, siteIndexOf, type SiteResolution } from "../shared/site.js";
+import { fileNameOf, resolveFilesPath, resolvePagePath, resolveSitePath, siteIndexOf, type SiteResolution } from "../shared/site.js";
 import { ReadScheduler } from "./scheduler.js";
 
 /** What the client reads for a source. */
@@ -70,11 +70,19 @@ interface ReaderSlot {
 const MAX_CACHED_LINKS = 64;
 
 /**
- * A website: a manifest's entries by name, or one HTML file, which is the
- * site's only page.
+ * What the file stored at an address opens as, when it is more than a file:
+ * a manifest, which is a website when it has an index page at its root and a
+ * list of files when it has none; or one HTML file, which is a website of
+ * that one page.
  */
-type Website =
-  | { readonly kind: "manifest"; readonly entries: ReadonlyMap<string, ManifestEntry>; readonly names: ReadonlySet<string> }
+type Stored =
+  | {
+      readonly kind: "manifest";
+      readonly site: boolean;
+      readonly manifest: Manifest;
+      readonly entries: ReadonlyMap<string, ManifestEntry>;
+      readonly names: ReadonlySet<string>;
+    }
   | { readonly kind: "page" };
 
 /**
@@ -96,8 +104,8 @@ export class AntHost {
   #message?: string;
   #readers = new Map<string, ReaderSlot>();
   #links = new Map<string, ReturnType<typeof parseManifestLink>>();
-  /** Decoded websites by file link; `undefined` for a file that is not one. Content never changes at an address. */
-  #sites = new Map<string, Promise<Website | undefined>>();
+  /** What file links hold, read once; `undefined` for a plain file. Content never changes at an address. */
+  #held = new Map<string, Promise<Stored | undefined>>();
   #lastActivity = Date.now();
   readonly #wasmUrl = chrome.runtime.getURL(WASM_PATH);
   readonly #scheduler = new ReadScheduler(MAX_BACKGROUND_READS, LARGE_FILE_BYTES);
@@ -143,27 +151,28 @@ export class AntHost {
     this.#client().catch(() => undefined);
   }
 
-  /** Describe a link without touching the network. */
-  async describe(link: string): Promise<LinkDescription> {
+  /**
+   * Describe a link without touching the network. With `stored`, a file link
+   * whose file is a manifest that is not a website is described as that
+   * manifest, which reads the file.
+   */
+  async describe(link: string, { stored = false }: { stored?: boolean } = {}): Promise<LinkDescription> {
     if (rawDataMapBytes(link)) return { kind: "datamap" };
     const parsed = await this.#parseLink(link);
-    if (parsed.kind === "file") return { kind: "file" };
-    const { manifest } = parsed;
-    return {
-      kind: "manifest",
-      ...(manifest.name ? { name: manifest.name } : {}),
-      entries: manifest.entries.map((entry) => ({
-        name: entry.name,
-        ...((entry.knownSize ?? entry.size) !== undefined ? { size: entry.knownSize ?? entry.size } : {}),
-      })),
-    };
+    if (parsed.kind === "manifest") return describeManifest(parsed.manifest);
+    const held = stored ? await this.#stored(link) : undefined;
+    return held?.kind === "manifest" && !held.site ? describeManifest(held.manifest) : { kind: "file" };
   }
 
-  /** Resolve a path inside the website at a file link, or report that the file is not a website. */
+  /**
+   * Resolve a path at a file link: inside the website there, or among the
+   * files of the manifest there, or report that the file is neither.
+   */
   async site(link: string, path: string): Promise<SiteResolution> {
-    const website = await this.#website(link);
-    if (!website) return { kind: "not-site" };
-    return website.kind === "manifest" ? resolveSitePath(website.names, path) : resolvePagePath(path);
+    const held = await this.#stored(link);
+    if (!held) return { kind: "not-site" };
+    if (held.kind === "page") return resolvePagePath(path);
+    return held.site ? resolveSitePath(held.names, path) : resolveFilesPath(held.names, path);
   }
 
   /**
@@ -324,12 +333,12 @@ export class AntHost {
     const parsed = await this.#parseLink(source.link);
     if (parsed.kind === "file") {
       if (source.entry === undefined) return { target: parsed.address };
-      const website = await this.#website(source.link);
-      if (website?.kind === "manifest") {
-        // A file link with an entry names a file of the website at the address.
-        const page = website.entries.get(source.entry);
-        if (!page) throw new Error(`The website has no file named ${source.entry}`);
-        return { target: page };
+      const held = await this.#stored(source.link);
+      if (held?.kind === "manifest") {
+        // A file link with an entry names a file of the manifest at the address, website or not.
+        const file = held.entries.get(source.entry);
+        if (!file) throw new Error(`${held.site ? "The website" : "The manifest"} has no file named ${source.entry}`);
+        return { target: file };
       }
       // Any other file is the file itself, and the entry the name its link gave it.
       const name = fileNameOf(source.entry);
@@ -347,56 +356,61 @@ export class AntHost {
   }
 
   /**
-   * The file `ant://<address>/<path>` names: a file of the website at the
-   * address, found as a web server would find it, or, when the address is a
-   * file of any other kind, that file under the name the path gives it.
+   * The file `ant://<address>/<path>` names: a file of the website or the
+   * manifest at the address, found as a web server would find it, or, when
+   * the address is a file of any other kind, that file under the name the
+   * path gives it.
    */
   async #pathTarget(link: string, path: string): Promise<NamedTarget> {
     const resolution = await this.site(link, path);
     switch (resolution.kind) {
       case "entry":
+      case "file":
         return this.#target({ link, entry: resolution.entry });
       case "redirect":
         return this.#pathTarget(link, resolution.path);
       case "missing":
-        throw new Error(`The website ${link} has no file ${path}`);
+        throw new Error(`${link} has no file ${path}`);
+      case "files":
+        // Only a root lists files, and a root is the file at the address.
+        return this.#target({ link });
       case "not-site":
         return this.#target({ link, entry: path });
     }
   }
 
-  /** The website at a file link, decoded once; `undefined` when the file is not one. */
-  #website(link: string): Promise<Website | undefined> {
-    let website = this.#sites.get(link);
-    if (website) {
+  /** What the file at a file link holds, read once; `undefined` when it is a plain file. */
+  #stored(link: string): Promise<Stored | undefined> {
+    let held = this.#held.get(link);
+    if (held) {
       // Most recently used last, so the oldest is evicted first.
-      this.#sites.delete(link);
-      this.#sites.set(link, website);
-      return website;
+      this.#held.delete(link);
+      this.#held.set(link, held);
+      return held;
     }
-    website = this.#loadWebsite(link);
+    held = this.#readStored(link);
     // A failed lookup decides nothing; the next request tries again.
-    website.catch(() => this.#sites.delete(link));
-    this.#sites.set(link, website);
-    if (this.#sites.size > MAX_CACHED_SITES) {
-      const oldest = this.#sites.keys().next().value;
-      if (oldest !== undefined) this.#sites.delete(oldest);
+    held.catch(() => this.#held.delete(link));
+    this.#held.set(link, held);
+    if (this.#held.size > MAX_CACHED_SITES) {
+      const oldest = this.#held.keys().next().value;
+      if (oldest !== undefined) this.#held.delete(oldest);
     }
-    return website;
+    return held;
   }
 
   /**
-   * Decide whether a file is a website: a manifest, no larger than the
-   * largest the extension reads as one, with an index page at its root; or an
-   * HTML document, which is a website of that one page. Only the first bytes
-   * of any other file are read, and those are what showing it reads first
-   * anyway.
+   * Decide what a file is read as: a manifest, when it is one no larger than
+   * the largest the extension reads, which is a website when it has an index
+   * page at its root; or an HTML document, which is a website of that one
+   * page. Only the first bytes of any other file are read, and those are what
+   * showing it reads first anyway.
    */
-  async #loadWebsite(link: string): Promise<Website | undefined> {
+  async #readStored(link: string): Promise<Stored | undefined> {
     if ((await this.#parseLink(link)).kind !== "file") return undefined;
     const source: AntSource = { link };
     const file = await this.#open(source);
-    return this.#holding(source, async (): Promise<Website | undefined> => {
+    return this.#holding(source, async (): Promise<Stored | undefined> => {
       const { reader } = file;
       if (reader.size === 0) return undefined;
       const head = await reader.read(0, Math.min(SNIFF_BYTES, reader.size));
@@ -404,18 +418,22 @@ export class AntHost {
         return sniffContentType(head) === HTML_TYPE ? { kind: "page" } : undefined;
       }
       if (reader.size > MAX_SITE_MANIFEST_BYTES) return undefined;
-      const manifest = await decodeWebsiteManifest(await readWhole(reader), this.#wasmUrl);
+      const manifest = await decodeStoredManifest(await readWhole(reader), this.#wasmUrl);
       if (!manifest) return undefined;
-      const names = new Set(manifest.entries.map((entry) => entry.name));
-      if (siteIndexOf(names) === undefined) return undefined;
-      return { kind: "manifest", entries: new Map(manifest.entries.map((entry) => [entry.name, entry])), names };
+      const entries = new Map(manifest.entries.map((entry) => [entry.name, entry]));
+      const names = new Set(entries.keys());
+      return { kind: "manifest", site: siteIndexOf(names) !== undefined, manifest, entries, names };
     });
   }
 
   #parseLink(link: string): ReturnType<typeof parseManifestLink> {
     let parsed = this.#links.get(link);
     if (!parsed) {
-      parsed = parseManifestLink(link, { wasm: this.#wasmUrl });
+      // A link is the manifest it carries, or an address, which the core checks.
+      const manifest = inlineManifestBytes(link);
+      parsed = manifest
+        ? decodeManifest(manifest, { wasm: this.#wasmUrl }).then((decoded) => ({ kind: "manifest", manifest: decoded }))
+        : parseManifestLink(link, { wasm: this.#wasmUrl });
       parsed.catch(() => this.#links.delete(link));
       this.#links.set(link, parsed);
       if (this.#links.size > MAX_CACHED_LINKS) {
@@ -500,6 +518,17 @@ export class AntHost {
   }
 }
 
+function describeManifest(manifest: Manifest): LinkDescription {
+  return {
+    kind: "manifest",
+    ...(manifest.name ? { name: manifest.name } : {}),
+    entries: manifest.entries.map((entry) => ({
+      name: entry.name,
+      ...((entry.knownSize ?? entry.size) !== undefined ? { size: entry.knownSize ?? entry.size } : {}),
+    })),
+  };
+}
+
 /** A file's bytes, read in the largest ranges the reader allows. */
 async function readWhole(reader: PublicFileReader): Promise<Uint8Array> {
   const bytes = new Uint8Array(reader.size);
@@ -510,7 +539,7 @@ async function readWhole(reader: PublicFileReader): Promise<Uint8Array> {
 }
 
 /** The manifest in `bytes`, or `undefined` when they are not a valid one: such a file is shown as a file. */
-async function decodeWebsiteManifest(bytes: Uint8Array, wasm: string): Promise<Manifest | undefined> {
+async function decodeStoredManifest(bytes: Uint8Array, wasm: string): Promise<Manifest | undefined> {
   try {
     return await decodeManifest(bytes, { wasm });
   } catch {

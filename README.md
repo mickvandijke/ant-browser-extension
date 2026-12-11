@@ -7,7 +7,7 @@ gateway, bridge, local daemon, or web app in between. It is built on
 which bundles the shared Rust client as WebAssembly and verifies every record
 it fetches.
 
-- **Address bar:** type `ant://<address>` or `ant://manifest/…`, or use the
+- **Address bar:** type `ant://<address>`, or use the
   `ant` keyword (`ant`, space, then the address). The file opens as any other
   file would: images, video, audio, PDFs, and text in the browser's own viewer
   and player; anything else as a download.
@@ -46,10 +46,10 @@ mainnet, the same files and manifests as try.autonomi.com's demo. Its video
 streams with seeking. It styles its loading placeholders, and its "extension
 active" status, with `data-ant-state` alone.
 
-Its links are manifest links, which carry each file's DataMap and name. A plain
-`ant://<address>` first has to look up the DataMap on the network; with a
-connected client that made Lucky's photo take 4.9 to 8.9 s, against 2.9 to
-6.4 s by manifest link.
+Each of its links carries a manifest (`ant://<base64 manifest>`), which holds
+the file's DataMap and name. A plain `ant://<address>` first has to look up
+the DataMap on the network; with a connected client that made Lucky's photo
+take 4.9 to 8.9 s, against 2.9 to 6.4 s with the manifest in the link.
 
 ```bash
 npm run dev -- --example   # build, open a browser with the extension, and load the page
@@ -80,6 +80,12 @@ A single HTML file is a website too, of one page. Upload it as a public file
 (`ant file upload page.html --public`) and its address opens as that page.
 The extension tells by the file's first bytes: `<!doctype html>` or `<html`.
 
+A manifest with no index page at its top is not a website. Its address opens
+as the list of its files, as a web server lists a folder that has no index,
+and `ant://<address>/<path>` is the file the manifest lists under that path.
+Each one opens as a file, so an HTML file among them is shown as text. A
+manifest of exactly one file opens as that file.
+
 Opening `ant://<address>` then shows the site at
 `chrome-extension://<id>/ant/<address>/`, and each page at its own path below
 it, so links between pages work as they do on any web server:
@@ -91,11 +97,12 @@ it, so links between pages work as they do on any web server:
   media load.
 - Video and audio stream with seeking.
 - `ant://<address>/<path>` typed into the address bar opens that page.
-- After the address of a file that is not a website, the path only names the
-  file: `ant://<address>/photo.jpg` is the file at the address, shown and
-  saved as `photo.jpg`. For a one-page site, `ant://<address>/home.html` opens
-  the page.
-- A download of the address (`?download=1`) is the manifest file itself.
+- After the address of a file that is neither a website nor a manifest, the
+  path only names the file: `ant://<address>/photo.jpg` is the file at the
+  address, shown and saved as `photo.jpg`. For a one-page site,
+  `ant://<address>/home.html` opens the page.
+- A download of the address (`?download=1`) is the manifest file itself, and
+  so is the address loaded by a web page, as in `<img src="ant://<address>">`.
 
 Shown this way, sites are static. Their pages run no script and load nothing
 from outside the site and the network (see [Security model](#security-model)),
@@ -174,13 +181,24 @@ panel says that scripts are off.
 | Form | Meaning |
 | --- | --- |
 | `ant://<64 hex characters>` | A public file, by the address of its DataMap |
-| `ant://manifest/<base64url>` | A manifest of one or more files. Each file is a public address or an embedded DataMap, which is how a private file's DataMap bytes travel in a link |
-| `ant://manifest/…#<path>` | One file of a manifest, chosen by path or name |
-| `ant://<64 hex characters>/<path>` | A page of the website at that address |
-| `ant://<hex DataMap bytes>` | A raw DataMap written as hex. Longer than an address; supported for convenience. Prefer manifest links, which the ant CLI and SDK create (`ant manifest link`, `createManifest()`) |
+| `ant://<base64 manifest>` | The bytes of a `.ant` manifest of one or more files, written as the link. Each file is a public address or an embedded DataMap, which gives a private file its name |
+| `ant://<base64 manifest>#<path>` | One file of that manifest, chosen by path or name |
+| `ant://<64 hex characters>` | When the file there is a manifest: the website it holds, or else the list of its files |
+| `ant://<64 hex characters>/<path>` | A page of the website at that address, or a file of the manifest there; after the address of any other file, the path is the file's name |
+| `ant://<base64 DataMap>` or `ant://<hex DataMap>` | A private file, by the bytes of its DataMap (a `.datamap` file) written as the link. The file has no name; a manifest that embeds the DataMap gives it one |
 
-The SDK's core parses addresses and manifest links, so the extension accepts the
-same links as other Autonomi tools. A manifest with several files opens as a list.
+A manifest with several files opens as a list, whether the link carries it or
+names the address it is stored at.
+
+Either base64 alphabet is read (`-_` or `+/`), with or without `=` padding,
+and hex works too. The extension tells a manifest from a DataMap by the
+manifest's first four bytes.
+
+The ant CLI and SDK write a manifest link as `ant://manifest/<base64url>`
+(`ant manifest link`, `createManifest()`). The extension does not open that
+form: drop the `manifest/` and the rest is the link it opens. The base64 forms
+are the extension's own, so other Autonomi tools do not read them. Anyone who has a DataMap link can
+read the file, as with the `.datamap` file itself.
 
 ## How it works
 
@@ -223,7 +241,8 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   go to its download manager, which writes large files to disk without holding
   them in memory. Text of any kind is shown as plain text, except an HTML
   file opened by its own address, which is a one-page website. A manifest with
-  several files opens a list of them instead; the extension's `viewer.html`
+  several files, in the link or stored at its address, opens a list of them
+  instead; the extension's `viewer.html`
   page is only for that list, the welcome page, and links that cannot be opened.
   Media files have their first 1 MiB and last 64 KiB read ahead as soon as they
   open, as the SDK's own media sources do.
@@ -249,8 +268,8 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
 
 ```html
 <img src="ant://134e4537ad1b2e29f0dc48f8e025a560989e91055ebf1c66bca2208ca8bba889" alt="…">
-<video controls src="ant://manifest/…#clip.mp4"></video>
-<a href="ant://manifest/…">Download the dataset</a>
+<video controls src="ant://<base64 manifest>#clip.mp4"></video>
+<a href="ant://<base64 manifest>">Download the dataset</a>
 ```
 
 - Each element the extension handles gets `data-ant-state="loading"`, then
@@ -312,6 +331,8 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   `index.htm` at its top. Nothing else about an address is read to decide.
   Nothing in a manifest says it is a website, so a set of files that has such
   a page opens as one; a download of the address is still the manifest file.
+  The files of a manifest without one are each served as a file, sandboxed
+  like any other, and never as a page of a site.
 - The one thing the extension adds to a website's static page is a notice
   that its scripts are not running, on pages that have scripts and are opened
   in a tab. It is plain HTML in a shadow root, with no script and nothing
@@ -356,7 +377,7 @@ same links as other Autonomi tools. A manifest with several files opens as a lis
   the `ant://` link that opened it.
 - A file opened by its address has no name, so the SDK names it
   `public-file-<address>.bin`; downloads replace `.bin` with the extension of
-  the detected type. Manifest links carry the real name.
+  the detected type. A link that carries a manifest gives the real name.
 - Websites shown inside the extension run no script. Site pages larger than
   4 MiB are served without rewriting, so their root-relative and `ant://`
   links do not work and they get no notice about their scripts.
@@ -399,7 +420,7 @@ src/
   background/  service worker: offscreen lifecycle, request relay, /ant/ range responses, omnibox, redirect rule
   offscreen/   the network host: one AutonomiClient, reader cache, type detection
   content/     page resources and link clicks
-  viewer/      the link form, manifest file lists, and link errors
+  viewer/      the welcome page, manifest file lists, and link errors
   popup/       network status and settings
   player/      streams a page's ant:// video inside an extension frame
   site-worker/ the service worker the site domain serves for every website (not part of the extension)

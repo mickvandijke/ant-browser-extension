@@ -128,23 +128,28 @@ function answer(request: Request, parsed: StreamRequest, page?: string): Promise
  * Opened as a page, a link to one file is the file itself, which the browser
  * shows or downloads as it would any other, unless the file is a website,
  * which opens at its root. A manifest of several files has no single file to
- * show, so it goes to the viewer's list instead.
+ * show, so it goes to the viewer's list instead, whether the link carries the
+ * manifest or names the address it is stored at.
  */
 async function route(request: Request, { source, download, site }: StreamRequest, page?: string): Promise<Response> {
   if (site !== undefined) return routeSite(request, source, site, download, page);
-  if (request.mode === "navigate" && !download && source.entry === undefined) {
+  if (opensAsPage(request, download) && source.entry === undefined) {
     const description = await askHost({ type: "describe", link: source.link });
     if (description.kind === "manifest" && description.entries.length !== 1) {
       return Response.redirect(chrome.runtime.getURL(viewerPath(source)), 302);
     }
-    if (description.kind === "file" && (await askHost({ type: "site", link: source.link, path: "" })).kind !== "not-site") {
-      return Response.redirect(chrome.runtime.getURL(sitePath(addressOf(source), "")), 302);
-    }
+    // What the file at an address opens as is what its root path opens as.
+    if (description.kind === "file") return routeSite(request, source, "", download, page);
   }
   return serve(request, source, download, page);
 }
 
-/** Serve a path inside the website at a file link. */
+/** Whether the response is shown as a page, in a tab or a frame, rather than saved or loaded by a page. */
+function opensAsPage(request: Request, download: boolean): boolean {
+  return request.mode === "navigate" && !download;
+}
+
+/** Serve a path at a file link: inside the website there, or among the files of the manifest there. */
 async function routeSite(request: Request, source: AntSource, path: string, download: boolean, page?: string): Promise<Response> {
   const address = addressOf(source);
   const resolution = await askHost({ type: "site", link: source.link, path });
@@ -158,8 +163,18 @@ async function routeSite(request: Request, source: AntSource, path: string, down
       // A typed link often ends in a slash; the file is still the file. A
       // path after a file's address is the name its link gives it.
       return serve(request, path === "" ? source : { link: source.link, entry: path }, download, page);
+    case "files":
+      // Opened as a page, the manifest's files are listed. Saved, or loaded by a page, it is the file it is.
+      if (!opensAsPage(request, download)) return serve(request, source, download, page);
+      return Response.redirect(chrome.runtime.getURL(viewerPath(source)), 302);
+    case "file": {
+      if (path !== "") return serve(request, { link: source.link, entry: resolution.entry }, download, page);
+      // A manifest of one file opens as that file, shown under its own name.
+      if (!opensAsPage(request, download)) return serve(request, source, download, page);
+      return Response.redirect(chrome.runtime.getURL(sitePath(address, resolution.entry)), 302);
+    }
     case "missing":
-      return textResponse(404, `The website ${source.link} has no page ${path}`, true);
+      return textResponse(404, `${source.link} has no file ${path}`, true);
     case "redirect":
       return Response.redirect(chrome.runtime.getURL(sitePath(address, resolution.path)), 302);
     case "entry": {

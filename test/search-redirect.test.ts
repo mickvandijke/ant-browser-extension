@@ -38,9 +38,9 @@ describe("search redirect", () => {
     }
   });
 
-  it("carries manifest links and entries through", () => {
-    const url = "https://www.google.com/search?q=ANT%3A%2F%2Fmanifest%2FwUFO-_x%23b.png&ie=UTF-8";
-    expect(sourceOf(redirected(url))).toEqual({ link: "ant://manifest/wUFO-_x", entry: "b.png" });
+  it("carries base64 links and entries through", () => {
+    const url = "https://www.google.com/search?q=ANT%3A%2F%2FwUFO-_x%2B%2F8%3D%23b.png&ie=UTF-8";
+    expect(sourceOf(redirected(url))).toEqual({ link: "ant://wUFO-_x+/8=", entry: "b.png" });
   });
 
   it("ignores searches that merely mention ant://", () => {

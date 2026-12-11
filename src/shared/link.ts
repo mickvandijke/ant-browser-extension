@@ -1,6 +1,7 @@
 import {
   ADDRESS_HEX_LENGTH,
   ANT_LINK_PREFIX,
+  MANIFEST_MAGIC,
   MAX_LINK_LENGTH,
   STREAM_PATH_PREFIX,
   VIEWER_PAGE,
@@ -9,7 +10,7 @@ import {
 /**
  * One Autonomi file: an `ant://` link, plus the path or name of one entry when
  * the link is a manifest. In a page the entry is written as the link's fragment,
- * for example `ant://manifest/...#photos/cat.jpg`.
+ * for example `ant://<base64 manifest>#photos/cat.jpg`.
  */
 export interface AntSource {
   readonly link: string;
@@ -31,9 +32,10 @@ export function isAntLink(value: string): boolean {
  * Turn what a user typed, pasted, or wrote in a page into a source.
  *
  * Accepts `ant://` links (scheme in any case, percent-encoded or not) and the
- * bare forms people paste: a 64-character hex address or `manifest/...`.
- * Returns `undefined` for anything else. The link body itself is validated by
- * the core when the file is opened.
+ * bare forms people paste: a 64-character hex address, or a DataMap or
+ * manifest written as base64 or hex. Returns `undefined` for anything else,
+ * `ant://manifest/...` links included, which the extension no longer opens.
+ * The link body itself is validated when the file is opened.
  */
 export function parseSource(input: string): AntSource | undefined {
   let text = input.trim();
@@ -45,9 +47,9 @@ export function parseSource(input: string): AntSource | undefined {
     }
   }
   if (!ANT_SCHEME_PATTERN.test(text)) {
-    if (text.length === ADDRESS_HEX_LENGTH && HEX_PATTERN.test(text)) text = ANT_LINK_PREFIX + text;
-    else if (text.startsWith("manifest/")) text = ANT_LINK_PREFIX + text;
-    else return undefined;
+    const bare = text.split("#", 1)[0]!;
+    if (!(bare.length === ADDRESS_HEX_LENGTH && HEX_PATTERN.test(bare)) && !isInlineBase64(bare)) return undefined;
+    text = ANT_LINK_PREFIX + text;
   }
   let body = text.slice(ANT_LINK_PREFIX.length);
   let entry: string | undefined;
@@ -64,8 +66,8 @@ export function parseSource(input: string): AntSource | undefined {
     entry = body.slice(encodedFragmentStart + 1) || undefined;
     body = body.slice(0, encodedFragmentStart);
   }
-  // A trailing slash is a common artifact of address bars and copy/paste.
-  body = body.replace(/\/+$/u, "");
+  if (RETIRED_MANIFEST_BODY_PATTERN.test(body)) return undefined;
+  body = withoutTrailingSlashes(body);
   if (!body || body.length > MAX_LINK_LENGTH || WHITESPACE_PATTERN.test(body)) return undefined;
   const link = ANT_LINK_PREFIX + body;
   return entry === undefined ? { link } : { link, entry };
@@ -82,22 +84,94 @@ export function sourceKey(source: AntSource): string {
 }
 
 /**
- * DataMap bytes written directly as hex: `ant://<hex DataMap>`.
- *
- * This is the extension's compatibility form for a raw private DataMap. The
- * portable form is an `ant://manifest/...` link with an embedded DataMap, which
- * the core parses. Returns the bytes, or `undefined` for any other link.
+ * The body of an `ant://manifest/<base64url>` link, which other Autonomi tools
+ * write. The extension opens the same manifest as `ant://<base64>`, without
+ * the `manifest/`.
  */
-export function rawDataMapBytes(link: string): Uint8Array | undefined {
+const RETIRED_MANIFEST_BODY_PATTERN = /^manifest\//iu;
+
+/** Whether text is an `ant://manifest/...` link, so the viewer can say how to open it. */
+export function isRetiredManifestLink(input: string): boolean {
+  const text = safeDecode(input.trim()) ?? input;
+  return ANT_SCHEME_PATTERN.test(text) && RETIRED_MANIFEST_BODY_PATTERN.test(text.slice(ANT_LINK_PREFIX.length));
+}
+
+/** Base64 in either alphabet, with or without its padding. */
+const BASE64_PATTERN = /^[A-Za-z0-9+/_-]+={0,2}$/u;
+/** Base64 in the standard alphabet alone, whose digits include the slash. */
+const STANDARD_BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/u;
+const BASE64_GROUP = 4;
+const HEX_RADIX = 16;
+
+/**
+ * Whether a link body is base64 of bytes the link itself carries: longer
+ * than an address, and not a path inside a website, which the same
+ * characters can spell.
+ */
+function isInlineBase64(body: string): boolean {
+  if (body.length <= ADDRESS_HEX_LENGTH || !BASE64_PATTERN.test(body)) return false;
+  if (parseSiteBody(body)) return false;
+  return body.replace(/=+$/u, "").length % BASE64_GROUP !== 1;
+}
+
+/**
+ * A trailing slash is a common artifact of address bars and copy/paste. In
+ * standard base64 a slash is a digit, so a body written in it keeps its own.
+ */
+function withoutTrailingSlashes(body: string): string {
+  const stripped = body.replace(/\/+$/u, "");
+  if (stripped === body || HEX_PATTERN.test(stripped)) return stripped;
+  return STANDARD_BASE64_PATTERN.test(body) && isInlineBase64(body) ? body : stripped;
+}
+
+/**
+ * Bytes a link carries as its whole body, `ant://<hex>` or `ant://<base64>`
+ * (either alphabet, padded or not): a DataMap, or a manifest. Returns
+ * `undefined` for an address or anything else.
+ */
+function inlineBytes(link: string): Uint8Array | undefined {
   const body = link.slice(ANT_LINK_PREFIX.length);
-  if (body.length <= ADDRESS_HEX_LENGTH || body.length % 2 !== 0 || !HEX_PATTERN.test(body)) {
+  if (body.length <= ADDRESS_HEX_LENGTH) return undefined;
+  if (body.length % 2 === 0 && HEX_PATTERN.test(body)) {
+    const bytes = new Uint8Array(body.length / 2);
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Number.parseInt(body.slice(index * 2, index * 2 + 2), HEX_RADIX);
+    }
+    return bytes;
+  }
+  if (!isInlineBase64(body)) return undefined;
+  try {
+    const standard = body.replace(/=+$/u, "").replace(/-/gu, "+").replace(/_/gu, "/");
+    return Uint8Array.from(atob(standard), (character) => character.charCodeAt(0));
+  } catch {
     return undefined;
   }
-  const bytes = new Uint8Array(body.length / 2);
-  for (let index = 0; index < bytes.length; index += 1) {
-    bytes[index] = Number.parseInt(body.slice(index * 2, index * 2 + 2), 16);
-  }
-  return bytes;
+}
+
+function isManifest(bytes: Uint8Array): boolean {
+  return MANIFEST_MAGIC.every((byte, index) => bytes[index] === byte);
+}
+
+/**
+ * DataMap bytes written directly as the link, `ant://<hex DataMap>` or
+ * `ant://<base64 DataMap>`: the bytes of a `.datamap` file, which open a
+ * private file.
+ *
+ * A manifest that embeds the DataMap also gives the file its name. Returns
+ * the bytes, or `undefined` for any other link.
+ */
+export function rawDataMapBytes(link: string): Uint8Array | undefined {
+  const bytes = inlineBytes(link);
+  return bytes && !isManifest(bytes) ? bytes : undefined;
+}
+
+/**
+ * A manifest written directly as the link, `ant://<base64 .ant bytes>` (or
+ * hex): the bytes of a `.ant` file. Returns `undefined` for any other link.
+ */
+export function inlineManifestBytes(link: string): Uint8Array | undefined {
+  const bytes = inlineBytes(link);
+  return bytes && isManifest(bytes) ? bytes : undefined;
 }
 
 export interface StreamUrlOptions {

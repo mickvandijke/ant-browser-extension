@@ -52,7 +52,7 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.omnibox.onInputStarted.addListener(() => {
   chrome.omnibox.setDefaultSuggestion({
-    description: "Open an Autonomi address, <match>ant://</match> link, or manifest link",
+    description: "Open an Autonomi address or <match>ant://</match> link",
   });
 });
 
@@ -61,7 +61,7 @@ chrome.omnibox.onInputChanged.addListener((text, suggest) => {
   chrome.omnibox.setDefaultSuggestion({
     description: source
       ? `Open <url>${escapeXml(shorten(source.link))}</url> from the Autonomi Network`
-      : "Paste an Autonomi address, <match>ant://</match> link, or manifest link",
+      : "Paste an Autonomi address or <match>ant://</match> link",
   });
   suggest([]);
 });

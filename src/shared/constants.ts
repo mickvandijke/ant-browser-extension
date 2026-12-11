@@ -10,7 +10,7 @@ export const OFFSCREEN_PAGE = "offscreen.html";
 export const PLAYER_PAGE = "player.html";
 export const WASM_PATH = "wasm/ant_core_bg.wasm";
 
-/** Upper bound for an accepted link; manifest links embed DataMaps and can be long. */
+/** Upper bound for an accepted link; a link that carries a manifest embeds DataMaps and can be long. */
 export const MAX_LINK_LENGTH = 64 * 1024;
 
 /** A public DataMap address is 32 bytes written as hex. */

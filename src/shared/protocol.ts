@@ -44,7 +44,7 @@ export interface ManifestEntryInfo {
   readonly size?: number;
 }
 
-/** What a link points at, decided without network access. */
+/** What a link points at: decided without network access, unless the manifest stored at an address was asked for. */
 export type LinkDescription =
   | { readonly kind: "file" }
   | { readonly kind: "datamap" }
@@ -82,11 +82,21 @@ export type HostRequest =
   | { readonly type: "status" }
   | { readonly type: "connect" }
   | { readonly type: "configure"; readonly config: HostConfig }
-  | { readonly type: "describe"; readonly link: string }
+  | {
+      readonly type: "describe";
+      readonly link: string;
+      /**
+       * Also describe the manifest stored at an address when its files are
+       * listed rather than opened as a website. This reads the file; without
+       * it a link is described from its text alone.
+       */
+      readonly stored?: boolean;
+    }
   /**
-   * Resolve a path inside the website at a file link,
-   * or learn that the file is not a website. Fetches the file's first bytes,
-   * and the whole file when it is a manifest small enough to be a website.
+   * Resolve a path at a file link: inside the website there, or among the
+   * files of the manifest there, or learn that the file is neither. Fetches
+   * the file's first bytes, and the whole file when it is a manifest small
+   * enough to be read as one.
    */
   | { readonly type: "site"; readonly link: string; readonly path: string }
   | {

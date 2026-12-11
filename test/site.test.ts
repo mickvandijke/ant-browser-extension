@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStreamUrl } from "../src/shared/link.js";
-import { fileNameOf, resolvePagePath, resolveSitePath, rewriteSitePage, rewriteSiteStylesheet, siteIndexOf, sitePath } from "../src/shared/site.js";
+import { fileNameOf, resolveFilesPath, resolvePagePath, resolveSitePath, rewriteSitePage, rewriteSiteStylesheet, siteIndexOf, sitePath } from "../src/shared/site.js";
 
 const ADDRESS = "134e4537ad1b2e29f0dc48f8e025a560989e91055ebf1c66bca2208ca8bba889";
 const OTHER = "711c7e20006ff3e0ac6c1f3063286a0c1a3e4c409642e8c526173fa60bb7078a";
@@ -72,6 +72,27 @@ describe("resolvePagePath", () => {
   });
 });
 
+describe("resolveFilesPath", () => {
+  const FILES = new Set(["notes.txt", "page.html", "docs/index.html"]);
+
+  it("lists the files of a manifest that is not a website at its root", () => {
+    expect(resolveFilesPath(FILES, "")).toEqual({ kind: "files" });
+    expect(resolveFilesPath(new Set(), "")).toEqual({ kind: "files" });
+  });
+
+  it("opens the only file of a manifest of one", () => {
+    expect(resolveFilesPath(new Set(["film.mp4"]), "")).toEqual({ kind: "file", entry: "film.mp4" });
+  });
+
+  it("names a file by its exact path, and serves no folder index", () => {
+    expect(resolveFilesPath(FILES, "notes.txt")).toEqual({ kind: "file", entry: "notes.txt" });
+    expect(resolveFilesPath(FILES, "docs/index.html")).toEqual({ kind: "file", entry: "docs/index.html" });
+    expect(resolveFilesPath(FILES, "docs/")).toEqual({ kind: "missing" });
+    expect(resolveFilesPath(FILES, "docs")).toEqual({ kind: "missing" });
+    expect(resolveFilesPath(FILES, "other.txt")).toEqual({ kind: "missing" });
+  });
+});
+
 describe("fileNameOf", () => {
   it("is what a path ends in", () => {
     expect(fileNameOf("lucky.jpg")).toBe("lucky.jpg");
@@ -103,14 +124,14 @@ describe("rewriteSitePage", () => {
       `<a href="ant://${OTHER}">file</a>`,
       `<a href='ant://${OTHER}/docs/'>site</a>`,
       `<img src=ant://${OTHER} alt=x>`,
-      `<video poster="ant://${OTHER}" src="ant://manifest/abc#clip.mp4"></video>`,
+      `<video poster="ant://${OTHER}" src="ant://wUFOabc#clip.mp4"></video>`,
     ].join("\n");
     expect(rewriteSitePage(html, ADDRESS)).toBe(
       [
         `<a href="/ant/${OTHER}">file</a>`,
         `<a href='/ant/${OTHER}/docs/'>site</a>`,
         `<img src="/ant/${OTHER}" alt=x>`,
-        `<video poster="/ant/${OTHER}" src="/ant/manifest%2Fabc?entry=clip.mp4"></video>`,
+        `<video poster="/ant/${OTHER}" src="/ant/wUFOabc?entry=clip.mp4"></video>`,
       ].join("\n"),
     );
   });
